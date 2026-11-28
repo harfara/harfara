@@ -162,7 +162,7 @@ Named here so that a caller is not surprised by them.
 encoder and none lives in this tree, so the write path is refused with the reason.
 - **AAT `morx` and Graphite.** No corpus font carries either; the day one does, it gets a slice.
 - **HarfBuzz bindings, or a port of anything.** Every part is written from the specifications.
-- **Full font authoring.** HarfAra reads, subsets and reports on fonts; the 14.2 writers and 14.3a FEA compiler emit scratch tables and GSUB/GPOS scaffolding, not a full authoring toolchain.
+- **Full font authoring.** HarfAra reads, subsets and reports on fonts; the 14.2 writers and the FEA compiler emit scratch tables and single-substitution GSUB (GPOS stays scaffolding), not a full authoring toolchain.
 - **GPU atlases and hidden caches.** `Font.rasterize` is pure in (font, gid,
   size, subpixel offset); the caller rasterizes into its own buffer and keeps
   its own cache. `shape.Cache` is that memo with the only honest key already in
@@ -784,7 +784,7 @@ font/textfont.v   text round-trip: sfnt container as canonical text and back, by
 font/textfont_parsed.v   14.1b wave 1 parsed overlays: head/hhea/maxp/hmtx/OS/2/post/name/cmap as begin/end blocks
 font/builder.v      14.2a in-memory builder core: set(tag, bytes) per table, build() lays out tag-sorted, 4-aligned, checksummed sfnt with the head adjustment patch
 font/build_tables.v   14.2b fixed-size writers: build_head/build_maxp(_05)/build_hhea emit spec-layout bytes for Builder.set; 14.2c metrics + empty outlines: build_hmtx (long records + short tail bearings) and build_empty_glyf_loca (empty glyf, all-zero loca); 14.2d coverage + identity: build_cmap4 (sorted BMP segments, idDelta/glyphIdArray, shared (3,1)/(0,3) records) and build_name_minimal (four Windows Unicode name records, UTF-16BE) — together a font built from scratch loads, maps and names itself
-font/fea.v      14.3a feature compiler core: compile_fea(text, glyph_order) turns languagesystem/classes/feature/lookup declarations into parseable GSUB/GPOS scaffolding with legal no-op lookups; rule emission is refused until 14.3b
+font/fea.v      feature compiler: compile_fea(text, glyph_order) turns languagesystem/classes/feature/lookup declarations into parseable GSUB/GPOS; 14.3a emitted no-op scaffolds, 14.3b adds SingleSubst f1 (uniform delta) / f2 (explicit substitutes) for `sub … by …` in feature and named-lookup blocks; `pos`, ligatures and contextual rules are still refused
 brotli/           module harfara.brotli: pure-V decoder-only subset vendored in-tree,
                   no encoder; WOFF2 inflates through it
 font/cmap.v       codepoint to glyph

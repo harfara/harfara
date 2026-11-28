@@ -361,16 +361,22 @@ subtable) and `build_name_minimal(family, style) ![]u8` (format 0, four Windows
 Unicode English-US name IDs 1/2/4/6, UTF-16BE strings packed without gaps).
 Together with the earlier writers these build a font from parameters that
 loads through `shape.load_font_bytes`, maps codepoints and reports its family.
-The 14.3a feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
+The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
-with `#` comments) compiled to GSUB and GPOS scaffolding that `new_gsub` and
-`new_gpos` parse and resolve. Features and lookups take their indices from
-declaration order; each lookup carries one legal no-op subtable (SingleSubst
-or SinglePos over a one-glyph coverage) so the readers' non-empty LookupList
-rule is met. Rules are parsed and refused with "rule kind not yet supported"
-until 14.3b, and duplicate lookup names, unknown glyph names, mixed GSUB/GPOS
-rule kinds and malformed syntax are hard errors. The caller feeds
-`result.gsub` / `result.gpos` to `Builder.set`.
+with `#` comments) compiled to GSUB and GPOS tables that `new_gsub` and
+`new_gpos` parse and resolve. Named lookups take their indices from
+declaration order; a feature's `sub` rules get one extra lookup, and a
+`lookup <name>;` line names a declared one. Each lookup carries one
+SingleSubst subtable: 14.3a emitted a no-op over glyph 0, and 14.3b emits
+format 1 (one uniform signed delta over a sorted coverage) for equal-delta
+rules and format 2 (an explicit substitute per covered glyph) when the deltas
+inside a lookup differ. `sub` works with a glyph or class on either side
+(equal lengths when both are classes); the GPOS half stays no-op scaffolding
+because `pos` emission is a later slice. Other rule kinds are refused with
+"rule kind not yet supported", as are duplicate lookup names, unknown glyph
+names, unequal rule-list lengths, out-of-range deltas, mixed GSUB/GPOS rule
+kinds and malformed syntax. The caller feeds `result.gsub` / `result.gpos` to
+`Builder.set`.
 
 ### providers (optional, never linked by default)
 
