@@ -16,13 +16,19 @@ module font
 // by C;` rule with two or more single-glyph operands on the left and one glyph
 // on the right is emitted as GSUB type 4 LigatureSubst format 1: coverage holds
 // the first glyphs in ascending order, one LigatureSet sits at each coverage
-// index, and each set writes its rules longest-first. A `lookup <name>;` line
-// in a feature block names a declared lookup for that feature. Anything else —
-// `pos`, a `from` form, a contextual rule, a class operand in a ligature, or
-// more than one glyph on a ligature's right — is refused rather than dropped,
-// so a caller cannot mistake a scaffolding-only font for one that carries
-// rules. A lookup holds one rule type: mixing single and ligature rules in it
-// is refused instead of inventing a second subtable of a different type. A
+// index, and each set writes its rules longest-first. Since 14.3d a `sub
+// A' lookup L1 B;` or `sub A B' lookup L1;` rule with one marked glyph and one
+// context glyph is emitted as GSUB type 6 ChainContextSubst format 3: the
+// marked glyph is the input position, the context glyph is the lookahead or
+// backtrack, and the record names the declared lookup to run at that position.
+// The referenced lookup is still emitted as its own standalone rule. A `lookup
+// <name>;` line in a feature block names a declared lookup for that feature.
+// Anything else — `pos`, a `from` form, an `ignore` rule, a class operand in a
+// ligature or context, more than one glyph on a ligature's right, a missing
+// mark, or several marks/context glyphs — is refused rather than dropped, so a
+// caller cannot mistake a scaffolding-only font for one that carries rules. A
+// lookup holds one rule type: mixing single, ligature and contextual rules in
+// it is refused instead of inventing a second subtable of a different type. A
 // `sub` and a `pos` rule in one source are refused as mixed kinds before that,
 // because the two tables need different lookup types.
 //
@@ -39,7 +45,7 @@ module font
 // and a zero ValueRecord is the GPOS equivalent.
 //
 // Both tables are emitted for every compilable source. The GPOS half stays
-// this no-op scaffolding in 14.3c: `sub` rules go only into GSUB, and `pos`
+// this no-op scaffolding in 14.3d: `sub` rules go only into GSUB, and `pos`
 // emission belongs to a later slice. With no rules in the source there is
 // nothing that says which table a block belongs to, so duplicating the
 // scaffolding is more honest than guessing from a feature tag.
@@ -114,12 +120,27 @@ struct FeaLigSet {
 	rules []FeaLigRule
 }
 
+// FeaChainRule is one contextual rule before it is written as a ChainContextSubst
+// format 3 subtable. input holds only the marked glyph: the other glyph in the
+// source is a lookahead when it follows the mark and a backtrack when it
+// precedes it, which is what feaLib writes and what the engine matches. The
+// record therefore always names sequence index zero, at the one input glyph.
+struct FeaChainRule {
+	position int
+	lookup   u16
+mut:
+	backtrack []u16
+	input     []u16
+	lookahead []u16
+}
+
 // FeaSubtable is the one subtable each lookup carries in this slice. For a
 // SingleSubst, format 1 stores a signed delta over a coverage and format 2
 // stores one explicit substitute per covered glyph, indexed by coverage index.
 // lookup_type 0 means SingleSubst (1); gsub_lookup_ligature means the ligature
 // writer below, which uses format 1 of GSUB type 4 and fills ligatures instead
-// of gids/subs. The two shapes are mutually exclusive within one lookup.
+// of gids/subs; gsub_lookup_chain_context fills the chain fields and writes
+// format 3 of GSUB type 6. The shapes are mutually exclusive within one lookup.
 struct FeaSubtable {
 	format      int
 	delta       i16
@@ -127,6 +148,7 @@ struct FeaSubtable {
 	subs        []u16
 	ligatures   []FeaLigSet
 	lookup_type u16
+	chain       FeaChainRule
 }
 
 // FeaParser walks a token stream and collects the declarations in source
@@ -145,11 +167,13 @@ mut:
 	statements   []FeaStatement
 }
 
-// fea_is_punct reports whether b is one of the five punctuation bytes the
-// grammar uses. Anything else can be part of a name, which keeps glyph names
-// such as `A.alt` and lookup names such as `liga_1` whole.
+// fea_is_punct reports whether b is one of the punctuation bytes the grammar
+// uses. The apostrophe is one of them since 14.3d: it is the contextual mark
+// and has to be its own token so `A'` does not become a different glyph name.
+// Anything else can be part of a name, which keeps glyph names such as `A.alt`
+// and lookup names such as `liga_1` whole.
 fn fea_is_punct(b u8) bool {
-	return b == `{` || b == `}` || b == `;` || b == `[` || b == `]` || b == `=`
+	return b == `{` || b == `}` || b == `;` || b == `[` || b == `]` || b == `=` || b == `'`
 }
 
 // fea_tokenize splits source into names, punctuation and comments. A `#`
@@ -417,18 +441,45 @@ fn (mut p FeaParser) parse_statement() !FeaStatement {
 		kind = 'lookup'
 	}
 	if kind == 'sub' || kind == 'pos' {
-		for tok in toks[1..] {
+		mut i := 1
+		for i < toks.len {
+			tok := toks[i]
+			// A contextual `lookup <name>` names a lookup, not a glyph. Its
+			// existence is checked when tables are assigned, so a forward
+			// reference is judged the same as a backward one.
+			if kind == 'sub' && tok == 'lookup' {
+				if i + 1 >= toks.len || fea_is_name_punct(toks[i + 1]) || fea_is_rule_word(toks[i + 1]) {
+					return error('fea: lookup name is missing or malformed')
+				}
+				i += 2
+				continue
+			}
 			if tok == '[' || tok == ']' || fea_is_number(tok) || fea_is_rule_word(tok) {
+				i++
 				continue
 			}
 			if tok.starts_with('@') {
 				if tok !in p.classes {
 					return error('fea: unknown class ${tok} in rule')
 				}
+				i++
 				continue
 			}
 			if tok !in p.glyphs {
 				return error('fea: unknown glyph name "${tok}" in rule')
+			}
+			i++
+		}
+	}
+	// A mark with no `lookup` reference is not contextual FEA, it is a marked
+	// name this subset does not know; keep the older glyph-name diagnostic for
+	// it (e.g. `sub A B' by C;`), while rules that do name a lookup are left to
+	// the contextual reader to validate.
+	if kind == 'sub' && "'" in toks && 'lookup' !in toks {
+		for i, tok in toks {
+			if tok == "'" && i > 0 {
+				bad := toks[i - 1] + "'"
+				return error('fea: unknown glyph name "${bad}" in rule')
 			}
 		}
 	}
@@ -629,6 +680,129 @@ fn fea_sub_ligature(p &FeaParser, toks []string) !FeaLigRule {
 	}
 }
 
+// fea_is_chain_rule reports whether a `sub` rule uses the 14.3d contextual
+// syntax. Either the mark or the lookup reference is enough: a rule with a
+// mark but no lookup, or a lookup but no mark, is still handled here so it can
+// be refused with a contextual diagnostic rather than falling through to the
+// single/ligature readers.
+fn fea_is_chain_rule(toks []string) bool {
+	for tok in toks {
+		if tok == "'" || tok == 'lookup' {
+			return true
+		}
+	}
+	return false
+}
+
+// fea_sub_chain flattens `sub A' lookup L1 B;` and `sub A B' lookup L1;` into
+// one format-3 chain rule. The narrow form written here has exactly two input
+// glyphs, one mark and one context glyph; the mark decides whether the context
+// sits after the input (lookahead) or before it (backtrack). FEA's `ignore`
+// rules, several marks and longer contexts belong to later slices and are
+// refused rather than silently compiled into a shorter pattern.
+fn fea_sub_chain(p &FeaParser, toks []string, by_name map[string]int) !FeaChainRule {
+	mut marks := 0
+	mut mark_at := -1
+	mut lookups := 0
+	for i, tok in toks {
+		if tok == "'" {
+			marks++
+			mark_at = i
+		} else if tok == 'lookup' {
+			lookups++
+		}
+	}
+	if marks == 0 {
+		return error('fea: contextual rule has no marked glyph')
+	}
+	if marks != 1 {
+		return error('fea: multiple marked glyphs in contextual rule')
+	}
+	if lookups != 1 {
+		return error('fea: contextual rule needs exactly one lookup reference')
+	}
+	if mark_at < 2 || mark_at + 2 >= toks.len || toks[mark_at + 1] != 'lookup' {
+		return error('fea: lookup must follow the marked glyph')
+	}
+	name := toks[mark_at + 2]
+	if name !in by_name {
+		return error('fea: unknown lookup ${name}')
+	}
+	mut gids := []u16{}
+	mut position := -1
+	for i := 1; i < toks.len; i++ {
+		if i == mark_at || i == mark_at + 1 || i == mark_at + 2 {
+			continue
+		}
+		tok := toks[i]
+		if tok.starts_with('@') || tok == '[' || tok == ']' {
+			return error('fea: class operand in contextual rule')
+		}
+		if tok !in p.glyphs {
+			return error('fea: unknown glyph name "${tok}" in contextual rule')
+		}
+		gids << p.glyphs[tok]
+		if i + 1 == mark_at {
+			position = gids.len - 1
+		}
+	}
+	if gids.len != 2 {
+		return error('fea: exactly one context glyph required in contextual rule')
+	}
+	if position < 0 {
+		return error('fea: marked glyph is missing from the context')
+	}
+	mut rule := FeaChainRule{
+		input:    [gids[position]]
+		position: 0
+		lookup:   u16(by_name[name])
+	}
+	if position == 0 {
+		rule.lookahead << gids[1]
+	} else {
+		rule.backtrack << gids[0]
+	}
+	return rule
+}
+
+// fea_make_chain_subtable checks the glyph ids before they become coverage
+// entries. The writer below emits one coverage per position, each with a
+// single glyph, so there is no sorting to do here.
+fn fea_make_chain_subtable(rule FeaChainRule, glyph_count int) !FeaSubtable {
+	for gid in rule.backtrack {
+		if int(gid) >= glyph_count {
+			return error('fea: contextual glyph is outside the glyph order')
+		}
+	}
+	for gid in rule.input {
+		if int(gid) >= glyph_count {
+			return error('fea: contextual glyph is outside the glyph order')
+		}
+	}
+	for gid in rule.lookahead {
+		if int(gid) >= glyph_count {
+			return error('fea: contextual glyph is outside the glyph order')
+		}
+	}
+	return FeaSubtable{
+		lookup_type: gsub_lookup_chain_context
+		chain:       rule
+	}
+}
+
+// fea_check_kind keeps one lookup to one subtable shape. Contextual rules get
+// their own diagnostic because a chain lookup cannot also hold a single or a
+// ligature rule; the older single/ligature message is kept for the other mix.
+fn fea_check_kind(kinds map[int]string, idx int, want string) ! {
+	if idx !in kinds || kinds[idx] == want {
+		return
+	}
+	if kinds[idx] == 'chain' || want == 'chain' {
+		return error('fea: mixed contextual and other rules in one lookup')
+	}
+	return error('fea: mixed single and ligature rules in one lookup')
+}
+
 // fea_make_ligature_subtable groups rules by their first glyph and orders both
 // levels the way the reader expects: firsts ascending so coverage index i owns
 // set i, and rules longest-first so the engine's first match is the longest.
@@ -764,9 +938,11 @@ fn fea_make_subtable(pairs []FeaRulePair, glyph_count int) !FeaSubtable {
 //
 // Named lookups keep their declaration indices. A feature's own `sub` rules
 // get one extra lookup appended after the named ones, in feature declaration
-// order, and that feature names just the lookups it references (or its own
-// rules' lookup). A feature with no rules keeps the 14.3a behavior of naming
-// every lookup, which keeps an empty block useful as a scaffold.
+// order; a contextual rule gets its own lookup too, so a feature can name both
+// a referenced lookup and the chain that calls it. The feature names just the
+// lookups it references (or its own rules' lookups). A feature with no rules
+// keeps the 14.3a behavior of naming every lookup, which keeps an empty block
+// useful as a scaffold.
 pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	if glyph_order.len == 0 {
 		return error('fea: glyph order is empty')
@@ -811,28 +987,47 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	mut feature_pairs := map[int][]FeaRulePair{}
 	mut lookup_ligs := map[int][]FeaLigRule{}
 	mut feature_ligs := map[int][]FeaLigRule{}
+	mut lookup_chains := map[int]FeaChainRule{}
+	mut feature_chains := map[int]FeaChainRule{}
 	mut lookup_kinds := map[int]string{}
 	mut feature_kinds := map[int]string{}
 	mut feature_refs := map[int][]u16{}
 	for s in p.statements {
 		if s.kind == 'sub' {
 			// A lookup has one type. Recording the kind per declaration makes a
-			// mix of single and ligature rules an error instead of silently
-			// emitting only the last subtable's shape for both.
+			// mix of rule shapes an error instead of silently emitting only the
+			// last subtable's shape for both.
+			if fea_is_chain_rule(s.tokens) {
+				chain := fea_sub_chain(&p, s.tokens, by_name)!
+				if s.scope == 'lookup' {
+					idx := by_name[p.lookups[s.scope_index]]
+					fea_check_kind(lookup_kinds, idx, 'chain')!
+					if idx in lookup_chains {
+						return error('fea: multiple contextual rules in one lookup')
+					}
+					lookup_kinds[idx] = 'chain'
+					lookup_chains[idx] = chain
+				} else {
+					idx := s.scope_index
+					fea_check_kind(feature_kinds, idx, 'chain')!
+					if idx in feature_chains {
+						return error('fea: multiple contextual rules in one lookup')
+					}
+					feature_kinds[idx] = 'chain'
+					feature_chains[idx] = chain
+				}
+				continue
+			}
 			lig := fea_sub_ligature(&p, s.tokens)!
 			if lig.components.len > 0 {
 				if s.scope == 'lookup' {
 					idx := by_name[p.lookups[s.scope_index]]
-					if idx in lookup_kinds && lookup_kinds[idx] != 'ligature' {
-						return error('fea: mixed single and ligature rules in one lookup')
-					}
+					fea_check_kind(lookup_kinds, idx, 'ligature')!
 					lookup_kinds[idx] = 'ligature'
 					lookup_ligs[idx] << lig
 				} else {
 					idx := s.scope_index
-					if idx in feature_kinds && feature_kinds[idx] != 'ligature' {
-						return error('fea: mixed single and ligature rules in one lookup')
-					}
+					fea_check_kind(feature_kinds, idx, 'ligature')!
 					feature_kinds[idx] = 'ligature'
 					feature_ligs[idx] << lig
 				}
@@ -840,18 +1035,14 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 				pairs := fea_sub_pairs(&p, s.tokens)!
 				if s.scope == 'lookup' {
 					idx := by_name[p.lookups[s.scope_index]]
-					if idx in lookup_kinds && lookup_kinds[idx] != 'single' {
-						return error('fea: mixed single and ligature rules in one lookup')
-					}
+					fea_check_kind(lookup_kinds, idx, 'single')!
 					lookup_kinds[idx] = 'single'
 					for pair in pairs {
 						lookup_pairs[idx] << pair
 					}
 				} else {
 					idx := s.scope_index
-					if idx in feature_kinds && feature_kinds[idx] != 'single' {
-						return error('fea: mixed single and ligature rules in one lookup')
-					}
+					fea_check_kind(feature_kinds, idx, 'single')!
 					feature_kinds[idx] = 'single'
 					for pair in pairs {
 						feature_pairs[idx] << pair
@@ -871,27 +1062,36 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 				feature_refs[s.scope_index] << idx
 			}
 		} else {
+			if s.tokens.len > 0 && s.tokens[0] == 'ignore' {
+				return error('fea: unsupported ignore rule')
+			}
 			return error('fea: rule kind not yet supported')
 		}
 	}
 
 	mut tables := []FeaSubtable{}
 	for i in 0 .. p.lookups.len {
-		if lookup_ligs[i].len > 0 {
+		if i in lookup_chains {
+			tables << fea_make_chain_subtable(lookup_chains[i], glyph_order.len)!
+		} else if lookup_ligs[i].len > 0 {
 			tables << fea_make_ligature_subtable(lookup_ligs[i], glyph_order.len)!
 		} else {
 			tables << fea_make_subtable(lookup_pairs[i], glyph_order.len)!
 		}
 	}
-	mut feature_lookup := map[int]int{}
+	mut feature_lookup := map[int][]u16{}
 	for j in 0 .. p.features.len {
 		if feature_pairs[j].len > 0 || feature_ligs[j].len > 0 {
-			feature_lookup[j] = tables.len
+			feature_lookup[j] << u16(tables.len)
 			if feature_ligs[j].len > 0 {
 				tables << fea_make_ligature_subtable(feature_ligs[j], glyph_order.len)!
 			} else {
 				tables << fea_make_subtable(feature_pairs[j], glyph_order.len)!
 			}
+		}
+		if j in feature_chains {
+			feature_lookup[j] << u16(tables.len)
+			tables << fea_make_chain_subtable(feature_chains[j], glyph_order.len)!
 		}
 	}
 	if tables.len == 0 {
@@ -901,7 +1101,9 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	for j in 0 .. p.features.len {
 		mut refs := feature_refs[j]
 		if j in feature_lookup {
-			refs << u16(feature_lookup[j])
+			for li in feature_lookup[j] {
+				refs << li
+			}
 		}
 		if refs.len == 0 {
 			for i in 0 .. tables.len {
@@ -934,6 +1136,73 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	}
 }
 
+// fea_chain_header_size is the format-3 fixed part: format, the three counts
+// and their coverage-offset arrays, a record count and one 4-byte record. The
+// coverage tables follow it, in backtrack/input/lookahead order.
+fn fea_chain_header_size(rule FeaChainRule) int {
+	return 10 + 2 * (rule.backtrack.len + rule.input.len + rule.lookahead.len) + 4
+}
+
+fn fea_chain_coverage_size(gids []u16) int {
+	// One format-1 coverage per position, each carrying exactly one glyph:
+	// format, glyphCount, glyph id. An empty list contributes nothing.
+	return 6 * gids.len
+}
+
+// fea_write_chain_coverages writes one format-1 coverage per glyph position.
+// A contextual rule names a single glyph at each position, so a coverage is
+// always format 1 with one glyph; keeping the writer in one place means the
+// size calculation and the bytes cannot disagree about that.
+fn fea_write_chain_coverages(mut out []u8, at int, gids []u16) {
+	for k, gid in gids {
+		p := at + k * 6
+		build_w16(mut out, p, 1) // coverage format 1
+		build_w16(mut out, p + 2, 1) // glyphCount
+		build_w16(mut out, p + 4, gid)
+	}
+}
+
+// fea_write_chain3 writes a ChainingContextSubst format 3 subtable. The field
+// order is load-bearing and is NOT the one type 5 Context f3 uses: format,
+// backtrack count and offsets, input count and offsets, lookahead count and
+// offsets, then the SubstLookupRecord array. Every coverage offset is relative
+// to the start of this subtable, not to the lookup or the offset-array entry.
+fn fea_write_chain3(mut out []u8, at int, rule FeaChainRule) {
+	nback := rule.backtrack.len
+	ninput := rule.input.len
+	nlook := rule.lookahead.len
+	build_w16(mut out, at, 3)
+	mut cov := at + fea_chain_header_size(rule)
+	back_count_at := at + 2
+	input_count_at := back_count_at + 2 + 2 * nback
+	look_count_at := input_count_at + 2 + 2 * ninput
+	rec_count_at := look_count_at + 2 + 2 * nlook
+	build_w16(mut out, back_count_at, u16(nback))
+	build_w16(mut out, input_count_at, u16(ninput))
+	build_w16(mut out, look_count_at, u16(nlook))
+	for k in 0 .. nback {
+		build_w16(mut out, back_count_at + 2 + 2 * k, u16(cov - at))
+		cov += 6 // one format-1 coverage, as in fea_chain_coverage_size
+	}
+	for k in 0 .. ninput {
+		build_w16(mut out, input_count_at + 2 + 2 * k, u16(cov - at))
+		cov += 6 // one format-1 coverage, as in fea_chain_coverage_size
+	}
+	for k in 0 .. nlook {
+		build_w16(mut out, look_count_at + 2 + 2 * k, u16(cov - at))
+		cov += 6 // one format-1 coverage, as in fea_chain_coverage_size
+	}
+	build_w16(mut out, rec_count_at, 1)
+	build_w16(mut out, rec_count_at + 2, u16(rule.position))
+	build_w16(mut out, rec_count_at + 4, rule.lookup)
+	cov = at + fea_chain_header_size(rule)
+	fea_write_chain_coverages(mut out, cov, rule.backtrack)
+	cov += fea_chain_coverage_size(rule.backtrack)
+	fea_write_chain_coverages(mut out, cov, rule.input)
+	cov += fea_chain_coverage_size(rule.input)
+	fea_write_chain_coverages(mut out, cov, rule.lookahead)
+}
+
 // fea_build lays one layout table out in a fixed order: header, LookupList,
 // ScriptList, FeatureList, then the lookup/subtable bodies, then scripts and
 // their LangSys records, then features. With one script and one feature this
@@ -951,6 +1220,14 @@ fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, fea
 	for i, sub in tables {
 		n := sub.gids.len
 		sub_ats[i] = total_sub
+		if sub.lookup_type == gsub_lookup_chain_context {
+			c := sub.chain
+			total_sub += fea_chain_header_size(c)
+			total_sub += fea_chain_coverage_size(c.backtrack)
+			total_sub += fea_chain_coverage_size(c.input)
+			total_sub += fea_chain_coverage_size(c.lookahead)
+			continue
+		}
 		if sub.lookup_type == gsub_lookup_ligature {
 			// f1 header (format/coverageOffset/setCount) + set offsets,
 			// format-1 coverage of the first glyphs, then one set per glyph.
@@ -1014,13 +1291,22 @@ fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, fea
 		lookup_at := lookup_base + 8 * i
 		build_w16(mut out, ll_at + 2 + 2 * i, u16(lookup_at - ll_at))
 		// lookupType 1 is SingleSubst (or SinglePos on the GPOS half); a
-		// ligature rule writes type 4 instead. A zero in the subtable means
-		// the 14.3a/14.3b single shape, so the scaffold stays type 1.
+		// ligature rule writes type 4 and a contextual rule type 6. A zero in
+		// the subtable means the 14.3a/14.3b single shape, so the scaffold
+		// stays type 1.
 		build_w16(mut out, lookup_at, if sub.lookup_type == 0 { u16(1) } else { sub.lookup_type })
 		build_w16(mut out, lookup_at + 2, 0) // lookupFlag
 		build_w16(mut out, lookup_at + 4, 1) // subTableCount
-		build_w16(mut out, lookup_at + 6, 8) // subtable offset from the lookup
 		at := sub_base + sub_ats[i]
+		// With one lookup this is 8, which is the offset the 14.3a/b pin
+		// records. With several lookups the subtables all sit after the whole
+		// header array, so the offset has to name this lookup's own body:
+		// a constant 8 would point lookup 0 at lookup 1's header.
+		build_w16(mut out, lookup_at + 6, u16(at - lookup_at))
+		if sub.lookup_type == gsub_lookup_chain_context {
+			fea_write_chain3(mut out, at, sub.chain)
+			continue
+		}
 		if sub.lookup_type == gsub_lookup_ligature {
 			nsets := sub.ligatures.len
 			cov_at := at + 6 + 2 * nsets

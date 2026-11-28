@@ -375,11 +375,19 @@ inside a lookup differ. 14.3c emits GSUB type 4 LigatureSubst format 1 for
 coverage index owns one LigatureSet, and each set writes its rules longest-first
 so the engine's first match is the longest. A ligature needs single glyphs on
 both sides — multiple right-hand glyphs and class operands are refused, as is
-mixing single and ligature rules in one lookup. `sub` single rules work with a
-glyph or class on either side (equal lengths when both are classes); the GPOS
-half stays no-op scaffolding because `pos` emission is a later slice. Other
-rule kinds are refused with "rule kind not yet supported", as are duplicate
-lookup names, unknown glyph names, unequal rule-list lengths, out-of-range
+mixing single and ligature rules in one lookup. 14.3d emits GSUB type 6
+ChainContextSubst format 3 for `sub A' lookup L1 B;` and `sub A B' lookup L1;`:
+the marked glyph is the single input coverage, the other glyph is a lookahead
+or backtrack coverage, and the one `SubstLookupRecord` names a declared lookup
+at sequence index zero. The referenced lookup is still written as its own
+standalone rule, and the feature names the chain lookup (not just the nested
+one). Only one mark and one context glyph are accepted; `ignore`, multiple
+marks, longer contexts, a missing mark and a mixture of contextual and other
+rules in one lookup are refused. `sub` single rules work with a glyph or class
+on either side (equal lengths when both are classes); the GPOS half stays no-op
+scaffolding because `pos` emission is a later slice. Other rule kinds are
+refused with "rule kind not yet supported", as are duplicate lookup names,
+unknown glyph names and lookup names, unequal rule-list lengths, out-of-range
 deltas, mixed GSUB/GPOS rule kinds and malformed syntax. The caller feeds
 `result.gsub` / `result.gpos` to `Builder.set`.
 
