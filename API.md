@@ -361,6 +361,16 @@ subtable) and `build_name_minimal(family, style) ![]u8` (format 0, four Windows
 Unicode English-US name IDs 1/2/4/6, UTF-16BE strings packed without gaps).
 Together with the earlier writers these build a font from parameters that
 loads through `shape.load_font_bytes`, maps codepoints and reports its family.
+The 14.3a feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
+classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
+with `#` comments) compiled to GSUB and GPOS scaffolding that `new_gsub` and
+`new_gpos` parse and resolve. Features and lookups take their indices from
+declaration order; each lookup carries one legal no-op subtable (SingleSubst
+or SinglePos over a one-glyph coverage) so the readers' non-empty LookupList
+rule is met. Rules are parsed and refused with "rule kind not yet supported"
+until 14.3b, and duplicate lookup names, unknown glyph names, mixed GSUB/GPOS
+rule kinds and malformed syntax are hard errors. The caller feeds
+`result.gsub` / `result.gpos` to `Builder.set`.
 
 ### providers (optional, never linked by default)
 
