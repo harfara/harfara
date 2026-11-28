@@ -370,13 +370,18 @@ declaration order; a feature's `sub` rules get one extra lookup, and a
 SingleSubst subtable: 14.3a emitted a no-op over glyph 0, and 14.3b emits
 format 1 (one uniform signed delta over a sorted coverage) for equal-delta
 rules and format 2 (an explicit substitute per covered glyph) when the deltas
-inside a lookup differ. `sub` works with a glyph or class on either side
-(equal lengths when both are classes); the GPOS half stays no-op scaffolding
-because `pos` emission is a later slice. Other rule kinds are refused with
-"rule kind not yet supported", as are duplicate lookup names, unknown glyph
-names, unequal rule-list lengths, out-of-range deltas, mixed GSUB/GPOS rule
-kinds and malformed syntax. The caller feeds `result.gsub` / `result.gpos` to
-`Builder.set`.
+inside a lookup differ. 14.3c emits GSUB type 4 LigatureSubst format 1 for
+`sub A B [..] by C;` rules: the first glyphs form a sorted coverage, each
+coverage index owns one LigatureSet, and each set writes its rules longest-first
+so the engine's first match is the longest. A ligature needs single glyphs on
+both sides — multiple right-hand glyphs and class operands are refused, as is
+mixing single and ligature rules in one lookup. `sub` single rules work with a
+glyph or class on either side (equal lengths when both are classes); the GPOS
+half stays no-op scaffolding because `pos` emission is a later slice. Other
+rule kinds are refused with "rule kind not yet supported", as are duplicate
+lookup names, unknown glyph names, unequal rule-list lengths, out-of-range
+deltas, mixed GSUB/GPOS rule kinds and malformed syntax. The caller feeds
+`result.gsub` / `result.gpos` to `Builder.set`.
 
 ### providers (optional, never linked by default)
 
