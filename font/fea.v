@@ -1,7 +1,7 @@
 module font
 
-// Feature compiler core: a small FEA subset to GSUB/GPOS scaffolding
-// (slice 14.3a). This is the writer-side counterpart of the GSUB/GPOS readers
+// Feature compiler core: a small FEA subset compiled to GSUB (and GPOS
+// scaffolding). This is the writer-side counterpart of the GSUB/GPOS readers
 // in gsub.v and gpos.v, and it shares their byte discipline: every offset is
 // from the table that owns the field, every list carries an explicit count,
 // and no table is written that the readers would refuse.
@@ -9,29 +9,34 @@ module font
 // What is accepted here is deliberately narrow: `languagesystem <script4>
 // <lang4>;`, glyph-class declarations (`@Name = [ A B ... ];`), `feature
 // <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`, with `#` to end
-// of line. A rule inside a block is parsed and classified but not emitted;
-// it is refused with "rule kind not yet supported" rather than dropped, so a
-// caller cannot mistake a scaffolding-only font for one that carries rules.
-// A `sub` and a `pos` rule in one source are refused as mixed kinds before
-// that, because the two tables need different lookup types.
+// of line. Since 14.3b a `sub <glyph-or-class> by <glyph-or-class>;` rule in a
+// feature or named lookup block is emitted as GSUB type 1 SingleSubst: format
+// 1 when every rule in that lookup has the same glyph delta, format 2 with an
+// explicit substitute list when the deltas differ. A `lookup <name>;` line in
+// a feature block names a declared lookup for that feature. Anything else —
+// `pos`, a `from` form, a ligature or contextual rule — is refused with
+// "rule kind not yet supported" rather than dropped, so a caller cannot
+// mistake a scaffolding-only font for one that carries rules. A `sub` and a
+// `pos` rule in one source are refused as mixed kinds before that, because the
+// two tables need different lookup types.
 //
 // The scaffold every table gets is the smallest one the readers accept. An
 // empty LookupList is refused by both new_gsub and new_gpos (a font with no
 // lookups has nothing to apply), so this slice gives every declared lookup
-// one subtable, and invents one lookup when the source declares none. The
-// subtable is a legal no-op: GSUB type 1 SingleSubst format 1 and GPOS type 1
-// SinglePos format 1, each covering glyph 0 with a zero delta / zero value.
-// parse_single_subst rejects a zero-glyph coverage (it returns none for an
-// empty range list), which is why the coverage holds one glyph rather than
-// none; a covered glyph mapped to itself is the engine's "no change" answer
-// in both `Gsub.apply` and `Gsub.apply_at`, and a zero ValueRecord is the GPOS
-// equivalent.
+// one subtable, and invents one lookup when the source declares none. A
+// lookup with no `sub` rules keeps the legal no-op subtable: GSUB type 1
+// SingleSubst format 1 and GPOS type 1 SinglePos format 1, each covering glyph
+// 0 with a zero delta / zero value. parse_single_subst rejects a zero-glyph
+// coverage (it returns none for an empty range list), which is why the
+// coverage holds one glyph rather than none; a covered glyph mapped to itself
+// is the engine's "no change" answer in both `Gsub.apply` and `Gsub.apply_at`,
+// and a zero ValueRecord is the GPOS equivalent.
 //
-// Both tables are emitted for every compilable source. Until rules exist
-// there is nothing in an empty block that says which table it belongs to, so
-// duplicating the scaffolding is more honest than guessing from a feature
-// tag: the caller picks whichever table its pipeline needs. Later slices
-// narrow that by emitting rules into one table or the other.
+// Both tables are emitted for every compilable source. The GPOS half stays
+// this no-op scaffolding in 14.3b: `sub` rules go only into GSUB, and `pos`
+// emission belongs to a later slice. With no rules in the source there is
+// nothing that says which table a block belongs to, so duplicating the
+// scaffolding is more honest than guessing from a feature tag.
 //
 // Script and language tags are normalized to the case the engine resolves:
 // scripts lowercase (`DFLT` becomes `dflt`) and tagged languages uppercase.
@@ -65,13 +70,35 @@ struct FeaLangSystem {
 }
 
 // FeaStatement is one rule inside a feature or lookup block. kind is 'sub',
-// 'pos' or 'other'; 'other' covers lookup references and the rest of the FEA
-// grammar this slice does not compile. All three are refused at compile time,
-// but the kinds are kept so a mixed source can be refused for that reason
-// first, which is the more useful diagnostic.
+// 'pos', 'lookup' or 'other'; 'other' covers the rest of the FEA grammar this
+// slice does not compile. The kinds are kept so a mixed source can be refused
+// for that reason first, which is the more useful diagnostic. scope/scope_index
+// say which declaration the rule came from: a feature's `sub` rules get their
+// own lookup, while a named lookup's rules go into that lookup.
 struct FeaStatement {
 	kind   string
 	tokens []string
+mut:
+	scope       string
+	scope_index int
+}
+
+// FeaRulePair is one glyph-to-glyph mapping a `sub` rule asks for. Coverage
+// indices are assigned after sorting by source gid, because OpenType coverage
+// format 1 requires its glyph array in ascending order.
+struct FeaRulePair {
+	from u16
+	to   u16
+}
+
+// FeaSubtable is the one subtable each lookup carries in this slice. Format 1
+// stores a signed delta over a coverage; format 2 stores one explicit
+// substitute per covered glyph, indexed by coverage index.
+struct FeaSubtable {
+	format int
+	delta  i16
+	gids   []u16
+	subs   []u16
 }
 
 // FeaParser walks a token stream and collects the declarations in source
@@ -283,10 +310,14 @@ fn (mut p FeaParser) parse_class(cls string) ! {
 
 fn (mut p FeaParser) parse_feature() ! {
 	tag := p.expect_tag()!
+	idx := p.features.len
 	p.expect('{')!
 	mut body := []FeaStatement{}
 	for p.peek() != '' && p.peek() != '}' {
-		body << p.parse_statement()!
+		mut s := p.parse_statement()!
+		s.scope = 'feature'
+		s.scope_index = idx
+		body << s
 	}
 	p.expect('}')!
 	end := p.expect_tag()!
@@ -306,10 +337,14 @@ fn (mut p FeaParser) parse_lookup() ! {
 		return error('fea: duplicate lookup name ${name}')
 	}
 	p.seen_lookup[name] = true
+	idx := p.lookups.len
 	p.expect('{')!
 	mut body := []FeaStatement{}
 	for p.peek() != '' && p.peek() != '}' {
-		body << p.parse_statement()!
+		mut s := p.parse_statement()!
+		s.scope = 'lookup'
+		s.scope_index = idx
+		body << s
 	}
 	p.expect('}')!
 	end := p.expect_name('lookup')!
@@ -350,10 +385,18 @@ fn (mut p FeaParser) parse_statement() !FeaStatement {
 		kind = 'sub'
 	} else if toks[0] == 'pos' {
 		kind = 'pos'
+	} else if toks[0] == 'lookup' && toks.len == 2 {
+		kind = 'lookup'
 	}
-	if kind != 'other' {
+	if kind == 'sub' || kind == 'pos' {
 		for tok in toks[1..] {
-			if tok.starts_with('@') || fea_is_number(tok) || fea_is_rule_word(tok) {
+			if tok == '[' || tok == ']' || fea_is_number(tok) || fea_is_rule_word(tok) {
+				continue
+			}
+			if tok.starts_with('@') {
+				if tok !in p.classes {
+					return error('fea: unknown class ${tok} in rule')
+				}
 				continue
 			}
 			if tok !in p.glyphs {
@@ -396,10 +439,198 @@ fn fea_is_rule_word(s string) bool {
 	}
 }
 
-// compile_fea parses a FEA subset and compiles its GSUB and GPOS scaffolds.
-// glyph_order is the same kind of parameter a cmap writer takes: names are
-// matched verbatim and their array index is the gid, so `A` at index 4 means
-// glyph 4 everywhere in the emitted tables.
+// FeaOperand is one side of a `sub` rule. A bracketed list or a @class is a
+// class, a lone glyph name is not; next is the token index just past it.
+struct FeaOperand {
+	is_class bool
+	gids     []u16
+	next     int
+}
+
+fn fea_operand(p &FeaParser, toks []string, at int) !FeaOperand {
+	if at >= toks.len {
+		return error('fea: missing operand in sub rule')
+	}
+	tok := toks[at]
+	if tok == '[' {
+		mut gids := []u16{}
+		mut i := at + 1
+		for i < toks.len && toks[i] != ']' {
+			name := toks[i]
+			if name.starts_with('@') {
+				if name !in p.classes {
+					return error('fea: unknown class ${name} in sub rule')
+				}
+				for gid in p.classes[name] {
+					gids << gid
+				}
+			} else {
+				if name !in p.glyphs {
+					return error('fea: unknown glyph name "${name}" in sub rule')
+				}
+				gids << p.glyphs[name]
+			}
+			i++
+		}
+		if i >= toks.len {
+			return error('fea: unterminated glyph class in sub rule')
+		}
+		return FeaOperand{
+			is_class: true
+			gids:     gids
+			next:     i + 1
+		}
+	}
+	if tok.starts_with('@') {
+		if tok !in p.classes {
+			return error('fea: unknown class ${tok} in sub rule')
+		}
+		return FeaOperand{
+			is_class: true
+			gids:     p.classes[tok]
+			next:     at + 1
+		}
+	}
+	if tok !in p.glyphs {
+		return error('fea: unknown glyph name "${tok}" in sub rule')
+	}
+	mut gids := []u16{}
+	gids << p.glyphs[tok]
+	return FeaOperand{
+		gids: gids
+		next: at + 1
+	}
+}
+
+// fea_sub_pairs flattens one `sub ... by ...;` rule into glyph pairs. A
+// single glyph on the right maps every source glyph to it (which an f2
+// subtable can express); a class on the right must match the source length,
+// and a class on the right of a single source is not a single substitution.
+fn fea_sub_pairs(p &FeaParser, toks []string) ![]FeaRulePair {
+	// `by` is the separator, not a fixed token index: on the left it follows
+	// either one glyph name or a whole bracketed class.
+	mut by := -1
+	for i, tok in toks {
+		if tok == 'by' {
+			by = i
+			break
+		}
+	}
+	if by < 2 || by + 1 >= toks.len {
+		return error('fea: unsupported sub rule form')
+	}
+	lhs := fea_operand(p, toks, 1)!
+	rhs := fea_operand(p, toks, by + 1)!
+	if lhs.next != by || rhs.next != toks.len {
+		return error('fea: unsupported sub rule form')
+	}
+	if !lhs.is_class && rhs.is_class {
+		return error('fea: class vs single mismatch in sub rule')
+	}
+	if lhs.is_class && rhs.is_class && lhs.gids.len != rhs.gids.len {
+		return error('fea: unequal list lengths in sub rule')
+	}
+	mut out := []FeaRulePair{}
+	if !rhs.is_class {
+		for from in lhs.gids {
+			out << FeaRulePair{
+				from: from
+				to:   rhs.gids[0]
+			}
+		}
+		return out
+	}
+	for i, from in lhs.gids {
+		out << FeaRulePair{
+			from: from
+			to:   rhs.gids[i]
+		}
+	}
+	return out
+}
+
+// fea_noop_subtable is the 14.3a subtable: SingleSubst f1 with a one-glyph
+// coverage of .notdef and a zero delta, which leaves every glyph alone.
+fn fea_noop_subtable() FeaSubtable {
+	mut gids := []u16{}
+	gids << u16(0)
+	return FeaSubtable{
+		format: 1
+		gids:   gids
+	}
+}
+
+// fea_make_subtable folds a lookup's pairs into one subtable. Equal deltas
+// become f1 with a sorted coverage; differing deltas become f2, whose
+// substitute list is indexed by the same coverage order. The no-op case keeps
+// gid 0 covered because parse_single_subst refuses an empty coverage.
+fn fea_make_subtable(pairs []FeaRulePair, glyph_count int) !FeaSubtable {
+	if pairs.len == 0 {
+		return fea_noop_subtable()
+	}
+	mut by_from := map[u16]u16{}
+	for pair in pairs {
+		if int(pair.to) >= glyph_count {
+			return error('fea: substitution target is outside the glyph order')
+		}
+		if pair.from in by_from && by_from[pair.from] != pair.to {
+			return error('fea: conflicting substitutions for the same glyph')
+		}
+		by_from[pair.from] = pair.to
+	}
+	mut gids := []u16{}
+	for gid in by_from.keys() {
+		gids << gid
+	}
+	gids.sort()
+	delta := i32(by_from[gids[0]]) - i32(gids[0])
+	mut uniform := true
+	for gid in gids[1..] {
+		if i32(by_from[gid]) - i32(gid) != delta {
+			uniform = false
+			break
+		}
+	}
+	if uniform {
+		// deltaGlyphID is signed 16-bit, so a uniform rule whose target is
+		// too far from its source cannot be written as f1. Refuse it rather
+		// than wrap the delta into a different glyph.
+		if delta < -32768 || delta > 32767 {
+			return error('fea: delta out of gid range in sub rule')
+		}
+		for gid in gids {
+			to := i32(gid) + delta
+			if to < 0 || to > 0xffff {
+				return error('fea: delta out of gid range in sub rule')
+			}
+		}
+		return FeaSubtable{
+			format: 1
+			delta:  i16(delta)
+			gids:   gids
+		}
+	}
+	mut subs := []u16{len: gids.len}
+	for i, gid in gids {
+		subs[i] = by_from[gid]
+	}
+	return FeaSubtable{
+		format: 2
+		gids:   gids
+		subs:   subs
+	}
+}
+
+// compile_fea parses a FEA subset and compiles it to a GSUB table plus a GPOS
+// scaffold. glyph_order is the same kind of parameter a cmap writer takes:
+// names are matched verbatim and their array index is the gid, so `A` at index
+// 4 means glyph 4 everywhere in the emitted tables.
+//
+// Named lookups keep their declaration indices. A feature's own `sub` rules
+// get one extra lookup appended after the named ones, in feature declaration
+// order, and that feature names just the lookups it references (or its own
+// rules' lookup). A feature with no rules keeps the 14.3a behavior of naming
+// every lookup, which keeps an empty block useful as a scaffold.
 pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	if glyph_order.len == 0 {
 		return error('fea: glyph order is empty')
@@ -435,15 +666,89 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	if sub_rules && pos_rules {
 		return error('fea: mixed GSUB/GPOS rule kinds')
 	}
-	if p.statements.len > 0 {
-		return error('fea: rule kind not yet supported')
+
+	mut by_name := map[string]int{}
+	for i, name in p.lookups {
+		by_name[name] = i
 	}
-	mut nlookups := p.lookups.len
-	if nlookups == 0 {
-		nlookups = 1
+	mut lookup_pairs := map[int][]FeaRulePair{}
+	mut feature_pairs := map[int][]FeaRulePair{}
+	mut feature_refs := map[int][]u16{}
+	for s in p.statements {
+		if s.kind == 'sub' {
+			pairs := fea_sub_pairs(&p, s.tokens)!
+			if s.scope == 'lookup' {
+				idx := by_name[p.lookups[s.scope_index]]
+				for pair in pairs {
+					lookup_pairs[idx] << pair
+				}
+			} else {
+				for pair in pairs {
+					feature_pairs[s.scope_index] << pair
+				}
+			}
+		} else if s.kind == 'lookup' {
+			if s.scope != 'feature' {
+				return error('fea: rule kind not yet supported')
+			}
+			name := s.tokens[1]
+			if name !in by_name {
+				return error('fea: unknown lookup ${name}')
+			}
+			idx := u16(by_name[name])
+			if idx !in feature_refs[s.scope_index] {
+				feature_refs[s.scope_index] << idx
+			}
+		} else {
+			return error('fea: rule kind not yet supported')
+		}
 	}
-	gsub := fea_build(p.lang_systems, p.features, nlookups, true)
-	gpos := fea_build(p.lang_systems, p.features, nlookups, false)
+
+	mut tables := []FeaSubtable{}
+	for i in 0 .. p.lookups.len {
+		tables << fea_make_subtable(lookup_pairs[i], glyph_order.len)!
+	}
+	mut feature_lookup := map[int]int{}
+	for j in 0 .. p.features.len {
+		if feature_pairs[j].len > 0 {
+			feature_lookup[j] = tables.len
+			tables << fea_make_subtable(feature_pairs[j], glyph_order.len)!
+		}
+	}
+	if tables.len == 0 {
+		tables << fea_noop_subtable()
+	}
+	mut gsub_feature_lookups := [][]u16{len: p.features.len}
+	for j in 0 .. p.features.len {
+		mut refs := feature_refs[j]
+		if j in feature_lookup {
+			refs << u16(feature_lookup[j])
+		}
+		if refs.len == 0 {
+			for i in 0 .. tables.len {
+				refs << u16(i)
+			}
+		}
+		gsub_feature_lookups[j] = refs
+	}
+
+	// The GPOS half stays scaffolding: same lookup count and the same 14.3a
+	// "every feature names every lookup" layout, with no-op subtables only.
+	mut gpos_tables := []FeaSubtable{}
+	for _ in tables {
+		gpos_tables << fea_noop_subtable()
+	}
+	mut gpos_feature_lookups := [][]u16{len: p.features.len}
+	for j in 0 .. p.features.len {
+		mut refs := []u16{}
+		for i in 0 .. gpos_tables.len {
+			refs << u16(i)
+		}
+		gpos_feature_lookups[j] = refs
+	}
+
+	gsub := fea_build(p.lang_systems, p.features, tables, gsub_feature_lookups)
+	gpos := fea_build(p.lang_systems, p.features, gpos_tables, gpos_feature_lookups)
 	return FeaResult{
 		gsub: gsub
 		gpos: gpos
@@ -456,19 +761,27 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 // puts the three header offsets at 14/22/10, the same positions the scoping
 // pass measured on a minimal single-lookup font. The order is fixed so the
 // same source always emits the same bytes, which is what the byte pins below
-// hold.
-fn fea_build(langs []FeaLangSystem, features []string, nlookups int, is_gsub bool) []u8 {
+// hold. Subtable sizes vary with coverage size and format, so each lookup's
+// body is placed from a running total rather than a single fixed stride.
+fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, feature_lookups [][]u16) []u8 {
 	nscripts := langs.len
 	nfeatures := features.len
+	nlookups := tables.len
+	mut sub_ats := []int{len: nlookups}
+	mut total_sub := 0
+	for i, sub in tables {
+		n := sub.gids.len
+		sub_ats[i] = total_sub
+		// f1 is a 6-byte header plus a format-1 coverage (4 + 2n bytes).
+		// f2 is a 6-byte header, 2n substitute ids, then the same coverage.
+		total_sub += if sub.format == 1 { 10 + 2 * n } else { 10 + 4 * n }
+	}
 	ll_at := 10
 	sl_at := ll_at + 2 + 2 * nlookups
 	fl_at := sl_at + 2 + 6 * nscripts
 	lookup_base := fl_at + 2 + 6 * nfeatures
 	sub_base := lookup_base + 8 * nlookups
-	// A type-1 SingleSubst and a type-1 SinglePos with valueFormat 0 are both
-	// a 6-byte header followed by a 6-byte format-1 coverage.
-	sub_size := 12
-	mut script_at := sub_base + sub_size * nlookups
+	mut script_at := sub_base + total_sub
 	mut script_ats := []int{len: nscripts}
 	mut default_ats := []int{len: nscripts}
 	mut tagged_ats := []int{len: nscripts}
@@ -485,7 +798,13 @@ fn fea_build(langs []FeaLangSystem, features []string, nlookups int, is_gsub boo
 		script_at = tagged_ats[i] + if is_tagged { 6 + 2 * nfeatures } else { 0 }
 	}
 	feature_base := script_at
-	feature_size := 4 + 2 * nlookups
+	mut max_refs := 1
+	for refs in feature_lookups {
+		if refs.len > max_refs {
+			max_refs = refs.len
+		}
+	}
+	feature_size := 4 + 2 * max_refs
 	mut feature_ats := []int{len: nfeatures}
 	for j in 0 .. nfeatures {
 		feature_ats[j] = feature_base + j * feature_size
@@ -499,23 +818,32 @@ fn fea_build(langs []FeaLangSystem, features []string, nlookups int, is_gsub boo
 	build_w16(mut out, 8, u16(ll_at))
 
 	build_w16(mut out, ll_at, u16(nlookups))
-	for i in 0 .. nlookups {
+	for i, sub in tables {
 		lookup_at := lookup_base + 8 * i
 		build_w16(mut out, ll_at + 2 + 2 * i, u16(lookup_at - ll_at))
 		build_w16(mut out, lookup_at, 1) // lookupType: SingleSubst / SinglePos
 		build_w16(mut out, lookup_at + 2, 0) // lookupFlag
 		build_w16(mut out, lookup_at + 4, 1) // subTableCount
 		build_w16(mut out, lookup_at + 6, 8) // subtable offset from the lookup
-		sub_at := sub_base + sub_size * i
-		build_w16(mut out, sub_at, 1) // format 1
-		build_w16(mut out, sub_at + 2, 6) // coverage offset from the subtable
-		// The third field is deltaGlyphID in GSUB and valueFormat in GPOS.
-		// Zero in either place leaves the glyph unchanged.
-		build_w16(mut out, sub_at + 4, 0)
-		cov_at := sub_at + 6
+		at := sub_base + sub_ats[i]
+		n := sub.gids.len
+		cov_at := if sub.format == 1 { at + 6 } else { at + 6 + 2 * n }
+		build_w16(mut out, at, u16(sub.format))
+		build_w16(mut out, at + 2, u16(cov_at - at))
+		if sub.format == 1 {
+			// The third field is deltaGlyphID in GSUB and valueFormat in GPOS.
+			build_w16(mut out, at + 4, u16(u32(i32(sub.delta)) & 0xffff))
+		} else {
+			build_w16(mut out, at + 4, u16(n))
+			for k, to in sub.subs {
+				build_w16(mut out, at + 6 + 2 * k, to)
+			}
+		}
 		build_w16(mut out, cov_at, 1) // coverage format 1
-		build_w16(mut out, cov_at + 2, 1) // one glyph
-		build_w16(mut out, cov_at + 4, 0) // gid 0, the no-op glyph
+		build_w16(mut out, cov_at + 2, u16(n))
+		for k, gid in sub.gids {
+			build_w16(mut out, cov_at + 4 + 2 * k, gid)
+		}
 	}
 
 	build_w16(mut out, sl_at, u16(nscripts))
@@ -567,9 +895,10 @@ fn fea_build(langs []FeaLangSystem, features []string, nlookups int, is_gsub boo
 		build_w16(mut out, rec + 4, u16(feature_ats[j] - fl_at))
 		at := feature_ats[j]
 		build_w16(mut out, at, 0) // featureParams
-		build_w16(mut out, at + 2, u16(nlookups))
-		for k in 0 .. nlookups {
-			build_w16(mut out, at + 4 + 2 * k, u16(k))
+		refs := feature_lookups[j]
+		build_w16(mut out, at + 2, u16(refs.len))
+		for k, li in refs {
+			build_w16(mut out, at + 4 + 2 * k, li)
 		}
 	}
 	return out

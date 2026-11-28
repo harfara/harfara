@@ -2,9 +2,11 @@ module harfara
 
 import harfara.font
 
-// Compiler-core tests for `font/fea.v` (slice 14.3a): byte pins on the GSUB
-// and GPOS scaffolds, engine parse and resolution through `new_gsub`/
-// `new_gpos`, the refusals, and two break-fix edits that move the score.
+// Compiler-core tests for `font/fea.v` (slice 14.3a, still valid after
+// 14.3b): byte pins on the GSUB and GPOS scaffolds for rule-free sources,
+// engine parse and resolution through `new_gsub`/`new_gpos`, the refusals,
+// and two break-fix edits that move the score. Rule emission is pinned in
+// `fea_single_test.v`.
 //
 // This file is self-contained like `build_scratch_test.v`: every helper it
 // needs is defined here with a feac_ prefix, so `v test fea_core_test.v`
@@ -218,10 +220,11 @@ fn test_feac_refusals() {
 	feac_refusal('feature liga { } kern;', 'closed by')
 	feac_refusal('lookup One { } Two;', 'closed by')
 
-	// Rules are refused, not silently dropped, and a mixed source says why.
-	feac_refusal('feature liga { sub A by B; } liga;', 'rule kind not yet supported')
+	// Rules this compiler does not emit are refused, not silently dropped,
+	// and a mixed source says why. `sub` is compiled since 14.3b and has its
+	// own pins in fea_single_test.v.
 	feac_refusal('lookup One { pos A 10; } One;', 'rule kind not yet supported')
-	feac_refusal('feature liga { lookup One; } liga;', 'rule kind not yet supported')
+	feac_refusal('feature liga { lookup One; } liga;', 'unknown lookup')
 	feac_refusal('feature liga { sub A by B; } liga;\nfeature kern { pos A 10; } kern;\n', 'mixed GSUB/GPOS')
 }
 
