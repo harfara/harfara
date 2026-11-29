@@ -1,7 +1,7 @@
 module font
 
-// Feature compiler core: a small FEA subset compiled to GSUB (and GPOS
-// scaffolding). This is the writer-side counterpart of the GSUB/GPOS readers
+// Feature compiler core: a small FEA subset compiled to GSUB and GPOS.
+// This is the writer-side counterpart of the GSUB/GPOS readers
 // in gsub.v and gpos.v, and it shares their byte discipline: every offset is
 // from the table that owns the field, every list carries an explicit count,
 // and no table is written that the readers would refuse.
@@ -23,14 +23,20 @@ module font
 // backtrack, and the record names the declared lookup to run at that position.
 // The referenced lookup is still emitted as its own standalone rule. A `lookup
 // <name>;` line in a feature block names a declared lookup for that feature.
-// Anything else — `pos`, a `from` form, an `ignore` rule, a class operand in a
-// ligature or context, more than one glyph on a ligature's right, a missing
-// mark, or several marks/context glyphs — is refused rather than dropped, so a
-// caller cannot mistake a scaffolding-only font for one that carries rules. A
-// lookup holds one rule type: mixing single, ligature and contextual rules in
-// it is refused instead of inventing a second subtable of a different type. A
-// `sub` and a `pos` rule in one source are refused as mixed kinds before that,
-// because the two tables need different lookup types.
+// Since 14.3e a `pos <glyph> <n>;` or `pos <glyph> <x> <y> <ax> <ay>;` rule is
+// emitted as GPOS type 1 SinglePos format 1: one value record over a sorted
+// coverage, with valueFormat naming only the nonzero fields. A plain integer
+// writes xAdvance (valueFormat 0x4); the angle-bracket form needs all four
+// slots, in xPlacement/yPlacement/xAdvance/yAdvance bit order. Anything else
+// — a pair or contextual `pos`, a two-slot angle record, a `from` form, an
+// `ignore` rule, a class operand in a ligature or context, more than one glyph
+// on a ligature's right, a missing mark, or several marks/context glyphs — is
+// refused rather than dropped, so a caller cannot mistake a scaffolding-only
+// font for one that carries rules. A lookup holds one rule type: mixing
+// single, ligature and contextual rules in it is refused instead of inventing
+// a second subtable of a different type. A `sub` and a `pos` rule in one source
+// are refused as mixed kinds before that, because the two tables need different
+// lookup types.
 //
 // The scaffold every table gets is the smallest one the readers accept. An
 // empty LookupList is refused by both new_gsub and new_gpos (a font with no
@@ -44,11 +50,12 @@ module font
 // is the engine's "no change" answer in both `Gsub.apply` and `Gsub.apply_at`,
 // and a zero ValueRecord is the GPOS equivalent.
 //
-// Both tables are emitted for every compilable source. The GPOS half stays
-// this no-op scaffolding in 14.3d: `sub` rules go only into GSUB, and `pos`
-// emission belongs to a later slice. With no rules in the source there is
-// nothing that says which table a block belongs to, so duplicating the
-// scaffolding is more honest than guessing from a feature tag.
+// Both tables are emitted for every compilable source. Since 14.3e a source
+// with `pos` rules puts SinglePos subtables in GPOS and mirrors that lookup
+// count with GSUB no-ops; a source with `sub` rules does the reverse, as it did
+// in 14.3d. With no rules in the source there is nothing that says which table
+// a block belongs to, so duplicating the scaffolding is more honest than
+// guessing from a feature tag.
 //
 // Script and language tags are normalized to the case the engine resolves:
 // scripts lowercase (`DFLT` becomes `dflt`) and tagged languages uppercase.
@@ -141,14 +148,22 @@ mut:
 // writer below, which uses format 1 of GSUB type 4 and fills ligatures instead
 // of gids/subs; gsub_lookup_chain_context fills the chain fields and writes
 // format 3 of GSUB type 6. The shapes are mutually exclusive within one lookup.
+// is_gpos selects the GPOS reading of the format-1 third field: valueFormat
+// instead of deltaGlyphID, followed by one ValueRecord before the coverage.
 struct FeaSubtable {
-	format      int
-	delta       i16
-	gids        []u16
-	subs        []u16
-	ligatures   []FeaLigSet
-	lookup_type u16
-	chain       FeaChainRule
+	format       int
+	delta        i16
+	gids         []u16
+	subs         []u16
+	ligatures    []FeaLigSet
+	lookup_type  u16
+	chain        FeaChainRule
+	is_gpos      bool
+	value_format u16
+	// values is xPlacement, yPlacement, xAdvance, yAdvance in value-format bit
+	// order. Only the fields named by value_format are written, so a field that
+	// is zero and absent stays absent rather than growing the record.
+	values [4]i16
 }
 
 // FeaParser walks a token stream and collects the declarations in source
@@ -170,10 +185,13 @@ mut:
 // fea_is_punct reports whether b is one of the punctuation bytes the grammar
 // uses. The apostrophe is one of them since 14.3d: it is the contextual mark
 // and has to be its own token so `A'` does not become a different glyph name.
+// Since 14.3e the angle brackets of a value record are punctuation too, so
+// `<-5` becomes `<` and `-5` rather than one unrecognised glyph name.
 // Anything else can be part of a name, which keeps glyph names such as `A.alt`
 // and lookup names such as `liga_1` whole.
 fn fea_is_punct(b u8) bool {
-	return b == `{` || b == `}` || b == `;` || b == `[` || b == `]` || b == `=` || b == `'`
+	return b == `{` || b == `}` || b == `;` || b == `[` || b == `]` || b == `=` || b == `'` || b == `<`
+		|| b == `>`
 }
 
 // fea_tokenize splits source into names, punctuation and comments. A `#`
@@ -447,11 +465,17 @@ fn (mut p FeaParser) parse_statement() !FeaStatement {
 			// A contextual `lookup <name>` names a lookup, not a glyph. Its
 			// existence is checked when tables are assigned, so a forward
 			// reference is judged the same as a backward one.
-			if kind == 'sub' && tok == 'lookup' {
+			if (kind == 'sub' || kind == 'pos') && tok == 'lookup' {
 				if i + 1 >= toks.len || fea_is_name_punct(toks[i + 1]) || fea_is_rule_word(toks[i + 1]) {
 					return error('fea: lookup name is missing or malformed')
 				}
 				i += 2
+				continue
+			}
+			// A pos value record is bracketed by angle tokens; the four
+			// numbers inside are checked when the record is parsed.
+			if kind == 'pos' && (tok == '<' || tok == '>') {
+				i++
 				continue
 			}
 			if tok == '[' || tok == ']' || fea_is_number(tok) || fea_is_rule_word(tok) {
@@ -860,7 +884,9 @@ fn fea_make_ligature_subtable(rules []FeaLigRule, glyph_count int) !FeaSubtable 
 }
 
 // fea_noop_subtable is the 14.3a subtable: SingleSubst f1 with a one-glyph
-// coverage of .notdef and a zero delta, which leaves every glyph alone.
+// coverage of .notdef and a zero delta. Its third field reads as valueFormat 0
+// on the GPOS half, where a zero-width ValueRecord follows, so the same bytes
+// are a no-op in both tables. Keeping that shape also keeps the 14.3a byte pins.
 fn fea_noop_subtable() FeaSubtable {
 	mut gids := []u16{}
 	gids << u16(0)
@@ -931,8 +957,108 @@ fn fea_make_subtable(pairs []FeaRulePair, glyph_count int) !FeaSubtable {
 	}
 }
 
-// compile_fea parses a FEA subset and compiles it to a GSUB table plus a GPOS
-// scaffold. glyph_order is the same kind of parameter a cmap writer takes:
+// FeaPosRule is one accepted `pos` rule: a single covered glyph and one
+// ValueRecord. values is in value-format bit order, so the writer only has to
+// walk the format bits to lay the record out.
+struct FeaPosRule {
+	gid u16
+mut:
+	vf     u16
+	values [4]i16
+}
+
+// fea_pos_number parses one already-validated decimal before it is narrowed.
+// i16 conversion wraps silently on this compiler, so the range is checked
+// first and an oversized value is refused instead of becoming a different
+// adjustment.
+fn fea_pos_number(tok string) !i16 {
+	n := tok.i64()
+	if n < -32768 || n > 32767 {
+		return error('fea: value out of i16 range in pos rule')
+	}
+	return i16(n)
+}
+
+// fea_pos_record reads one `pos` rule after tokenization. The plain form is
+// exactly `pos <glyph> <n>;` and writes xAdvance; the angle form needs all four
+// slots, which feaLib also requires (`pos A <10 20>;` is a syntax error there).
+// A second operand or a trailing context is a pair/contextual form this slice
+// does not write, so it is refused rather than quietly shortened.
+fn fea_pos_record(p &FeaParser, toks []string) !FeaPosRule {
+	if toks.len < 3 {
+		return error('fea: unsupported pos rule form')
+	}
+	if toks[1] !in p.glyphs {
+		return error('fea: unknown glyph name "${toks[1]}" in rule')
+	}
+	mut rule := FeaPosRule{
+		gid: p.glyphs[toks[1]]
+	}
+	if toks[2] != '<' {
+		if toks.len != 3 || !fea_is_number(toks[2]) {
+			return error('fea: unsupported pos rule form')
+		}
+		rule.values[2] = fea_pos_number(toks[2])!
+		rule.vf = 0x0004
+		return rule
+	}
+	if toks.len != 8 || toks[7] != '>' {
+		return error('fea: value record needs four slots in pos rule')
+	}
+	for i in 0 .. 4 {
+		tok := toks[3 + i]
+		if !fea_is_number(tok) {
+			return error('fea: value record needs four slots in pos rule')
+		}
+		value := fea_pos_number(tok)!
+		rule.values[i] = value
+		if value != 0 {
+			rule.vf |= u16(1 << i)
+		}
+	}
+	return rule
+}
+
+// fea_make_pos_subtable turns one lookup's pos rules into SinglePos f1. f1
+// carries a single value over its whole coverage, so rules that disagree about
+// the record cannot share a subtable and are refused; equal ones are folded
+// into a sorted coverage. The no-op case keeps gid 0 covered because the
+// readers refuse an empty coverage.
+fn fea_make_pos_subtable(rules []FeaPosRule, glyph_count int) !FeaSubtable {
+	if rules.len == 0 {
+		return fea_noop_subtable()
+	}
+	mut vf := rules[0].vf
+	mut values := rules[0].values
+	mut gids := []u16{}
+	for rule in rules {
+		if int(rule.gid) >= glyph_count {
+			return error('fea: positioning glyph is outside the glyph order')
+		}
+		if rule.vf != vf {
+			return error('fea: conflicting single positioning rules in one lookup')
+		}
+		for k in 0 .. 4 {
+			if rule.values[k] != values[k] {
+				return error('fea: conflicting single positioning rules in one lookup')
+			}
+		}
+		if rule.gid !in gids {
+			gids << rule.gid
+		}
+	}
+	gids.sort()
+	return FeaSubtable{
+		format:       1
+		gids:         gids
+		is_gpos:      true
+		value_format: vf
+		values:       values
+	}
+}
+
+// compile_fea parses a FEA subset and compiles it to a GSUB table and a GPOS
+// table. glyph_order is the same kind of parameter a cmap writer takes:
 // names are matched verbatim and their array index is the gid, so `A` at index
 // 4 means glyph 4 everywhere in the emitted tables.
 //
@@ -942,7 +1068,8 @@ fn fea_make_subtable(pairs []FeaRulePair, glyph_count int) !FeaSubtable {
 // a referenced lookup and the chain that calls it. The feature names just the
 // lookups it references (or its own rules' lookups). A feature with no rules
 // keeps the 14.3a behavior of naming every lookup, which keeps an empty block
-// useful as a scaffold.
+// useful as a scaffold. A `pos` rule takes that same path on the GPOS half; the
+// source is rejected if it also carries `sub` rules.
 pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	if glyph_order.len == 0 {
 		return error('fea: glyph order is empty')
@@ -989,6 +1116,8 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	mut feature_ligs := map[int][]FeaLigRule{}
 	mut lookup_chains := map[int]FeaChainRule{}
 	mut feature_chains := map[int]FeaChainRule{}
+	mut lookup_pos := map[int][]FeaPosRule{}
+	mut feature_pos := map[int][]FeaPosRule{}
 	mut lookup_kinds := map[int]string{}
 	mut feature_kinds := map[int]string{}
 	mut feature_refs := map[int][]u16{}
@@ -1061,6 +1190,19 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 			if idx !in feature_refs[s.scope_index] {
 				feature_refs[s.scope_index] << idx
 			}
+		} else if s.kind == 'pos' {
+			rule := fea_pos_record(&p, s.tokens)!
+			if s.scope == 'lookup' {
+				idx := by_name[p.lookups[s.scope_index]]
+				fea_check_kind(lookup_kinds, idx, 'position')!
+				lookup_kinds[idx] = 'position'
+				lookup_pos[idx] << rule
+			} else {
+				idx := s.scope_index
+				fea_check_kind(feature_kinds, idx, 'position')!
+				feature_kinds[idx] = 'position'
+				feature_pos[idx] << rule
+			}
 		} else {
 			if s.tokens.len > 0 && s.tokens[0] == 'ignore' {
 				return error('fea: unsupported ignore rule')
@@ -1113,19 +1255,64 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 		gsub_feature_lookups[j] = refs
 	}
 
-	// The GPOS half stays scaffolding: same lookup count and the same 14.3a
-	// "every feature names every lookup" layout, with no-op subtables only.
+	// GPOS has its own lookup list. Without pos rules it mirrors GSUB's count
+	// with no-op subtables, as it did in 14.3d. With pos rules the named
+	// lookups keep their declaration indices and a feature's own rules get one
+	// lookup appended after them, exactly as GSUB does for sub rules; GSUB then
+	// mirrors that count with no-ops so both halves stay parseable.
 	mut gpos_tables := []FeaSubtable{}
-	for _ in tables {
+	mut gpos_feature_lookup := map[int][]u16{}
+	if pos_rules {
+		for i in 0 .. p.lookups.len {
+			gpos_tables << fea_make_pos_subtable(lookup_pos[i], glyph_order.len)!
+		}
+		for j in 0 .. p.features.len {
+			if feature_pos[j].len > 0 {
+				gpos_feature_lookup[j] << u16(gpos_tables.len)
+				gpos_tables << fea_make_pos_subtable(feature_pos[j], glyph_order.len)!
+			}
+		}
+	} else {
+		for _ in tables {
+			gpos_tables << fea_noop_subtable()
+		}
+	}
+	if gpos_tables.len == 0 {
 		gpos_tables << fea_noop_subtable()
 	}
 	mut gpos_feature_lookups := [][]u16{len: p.features.len}
 	for j in 0 .. p.features.len {
 		mut refs := []u16{}
-		for i in 0 .. gpos_tables.len {
-			refs << u16(i)
+		if pos_rules {
+			for li in feature_refs[j] {
+				refs << li
+			}
+			if j in gpos_feature_lookup {
+				for li in gpos_feature_lookup[j] {
+					refs << li
+				}
+			}
+		}
+		if refs.len == 0 {
+			for i in 0 .. gpos_tables.len {
+				refs << u16(i)
+			}
 		}
 		gpos_feature_lookups[j] = refs
+	}
+	if pos_rules {
+		mut scaffold := []FeaSubtable{}
+		for _ in gpos_tables {
+			scaffold << fea_noop_subtable()
+		}
+		tables = scaffold.clone()
+		for j in 0 .. p.features.len {
+			mut refs := []u16{}
+			for i in 0 .. tables.len {
+				refs << u16(i)
+			}
+			gsub_feature_lookups[j] = refs
+		}
 	}
 
 	gsub := fea_build(p.lang_systems, p.features, tables, gsub_feature_lookups)
@@ -1241,6 +1428,12 @@ fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, fea
 			}
 			continue
 		}
+		if sub.is_gpos {
+			// SinglePos f1: format, coverage offset, valueFormat, one
+			// ValueRecord whose width comes from the format, then coverage.
+			total_sub += 10 + 2 * n + pair_value_size(sub.value_format)
+			continue
+		}
 		// f1 is a 6-byte header plus a format-1 coverage (4 + 2n bytes).
 		// f2 is a 6-byte header, 2n substitute ids, then the same coverage.
 		total_sub += if sub.format == 1 { 10 + 2 * n } else { 10 + 4 * n }
@@ -1341,10 +1534,27 @@ fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, fea
 			continue
 		}
 		n := sub.gids.len
-		cov_at := if sub.format == 1 { at + 6 } else { at + 6 + 2 * n }
+		cov_at := if sub.is_gpos {
+			at + 6 + pair_value_size(sub.value_format)
+		} else if sub.format == 1 {
+			at + 6
+		} else {
+			at + 6 + 2 * n
+		}
 		build_w16(mut out, at, u16(sub.format))
 		build_w16(mut out, at + 2, u16(cov_at - at))
-		if sub.format == 1 {
+		if sub.is_gpos {
+			// The third field is valueFormat here, and the ValueRecord that
+			// follows holds exactly the fields its bits name, in bit order.
+			build_w16(mut out, at + 4, sub.value_format)
+			mut p := at + 6
+			for k, bit in [u16(0x0001), u16(0x0002), u16(0x0004), u16(0x0008)] {
+				if sub.value_format & bit != 0 {
+					build_w16(mut out, p, u16(u32(i32(sub.values[k])) & 0xffff))
+					p += 2
+				}
+			}
+		} else if sub.format == 1 {
 			// The third field is deltaGlyphID in GSUB and valueFormat in GPOS.
 			build_w16(mut out, at + 4, u16(u32(i32(sub.delta)) & 0xffff))
 		} else {

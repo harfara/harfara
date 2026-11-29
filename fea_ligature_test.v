@@ -297,9 +297,9 @@ fn test_fel_refusals() {
 	// Classes cannot occupy one position of a ligature pattern.
 	fel_refusal('@Cls = [ A B ]; feature liga { sub A @Cls by C; } liga;', 'class operand in ligature rule')
 	fel_refusal('feature liga { sub [A B] C by D; } liga;', 'class operand in ligature rule')
-	// Contextual and positional rules stay in later slices.
+	// Contextual rules and pair positioning stay in later slices.
 	fel_refusal("feature liga { sub A B' by C; } liga;", 'unknown glyph')
-	fel_refusal('feature liga { pos A 10; } liga;', 'rule kind not yet supported')
+	fel_refusal('feature liga { pos A B 10; } liga;', 'unsupported pos rule form')
 	fel_refusal('feature liga { sub A B by C; } liga;\nfeature kern { pos A 10; } kern;', 'mixed GSUB/GPOS')
 	fel_refusal('feature liga { sub A B by C; sub A by B; } liga;', 'mixed single and ligature')
 }
