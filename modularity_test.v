@@ -23,6 +23,7 @@ fn test_modular_import_directions() {
 		'raster':    []
 		'subset':    ['harfara.font', 'harfara.shape']
 		'providers': []
+		'validate':  ['harfara.font']
 		'brotli':    []
 		'root':      ['harfara.layout', 'harfara.shape', 'harfara.font', 'harfara.subset', 'harfara.ucd',
 			'harfara.raster', 'harfara.providers']

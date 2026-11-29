@@ -29,7 +29,8 @@ reference leads with the calls a caller reaches for and notes the deeper layer.
 | `harfara.layout` | Line breaking, wrapping, measuring, alignment, vertical columns, log attrs, iterators | Pango layout math |
 | `harfara.raster` | `GlyphBitmap` and the box-and-fill contract; color, LCD, synth, stroke, grid-fit, packing, quantize | FreeType render side, fontstash/stb coverage |
 | `harfara.providers` | Per-OS font lookup (fontconfig / Core Text / DirectWrite) + generic discovery | fontconfig |
-| `harfara.subset` | Glyph closure and font rebuild (glyf + CFF) | fontTools subsetter |
+| `harfara.subset` | Glyph closure and font rebuild (glyf + CFF), directory-level merge | fontTools subsetter |
+| `harfara.validate` | Structural font QA: 11 stable-code checks with pass/warn/fail, aggregated summary | fontbakery (narrow subset) |
 | `harfara` (root) | `trace_api.v` (stage-by-stage tracing) | — |
 
 Dependencies run one way: `layout` → `shape` → `font` → `ucd`, with `raster` a
@@ -530,11 +531,32 @@ The glyph closure runs composites, substitutions, MATH and COLR v0 layers to a
 fixpoint. A kept COLR base pulls in every layer outline it paints, and the
 rebuilt COLR drops base and layer records that name dropped gids so no record
 dangles; CPAL color records are carried intact because palette indices are not
-glyph ids. Glyph ids are preserved throughout. A COLR v1 table is still refused
+glyph ids are preserved throughout. A COLR v1 table is still refused
 by the subsetter: the 14.7a reader parses its paint graph for rendering, but
 pruning only its v0 prefix would leave that graph naming records that no longer
 exist. Malformed COLR/CPAL is refused for the same reason. Faces with no color
 table subset exactly as before.
+
+### validate
+
+`import harfara.validate`
+
+```v
+summary := validate.validate(data)              // all registered checks on sfnt/WOFF bytes
+summary = validate.validate_file(path) or { panic(err) }
+ctx := validate.new_context(data)               // parse the directory once
+codes := validate.all_checks()                  // stable check codes and their functions
+one := validate.run_check(validate.code_loca_length, data)
+summary.has_failures(); summary.has_warnings(); summary.text()
+```
+
+Each check returns `Result{code, severity, message}` with severity `pass`/`warn`/`fail`;
+the codes are API, the messages are not. Checks prove only narrowly stated claims:
+cmap format sanity (not mappings), non-empty in-bounds name records (not text
+decoding), raw directory loca length (not the clamped parsed one). WOFF and WOFF2
+inputs are unwrapped through `woff_to_sfnt` first. This module is asked "does the
+file contradict the sfnt spec"; `tools/fontcheck.v` is asked "what can this engine
+use" — different questions, neither a substitute for the other.
 
 ### ucd
 

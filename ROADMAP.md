@@ -1401,7 +1401,7 @@ owns the queue.
 | 14.7 | Color building (COLR v1 first) | open (14.7a landed 2026-11-29: COLR v1 writer + reader/renderer for PaintColrLayers/PaintGlyph/PaintSolid/PaintColrGlyph and CPAL v0 writer; scratch font paints through Face.render_color, fontTools 4.66.1 decompile/paint-format pins and a Python source-over twin recorded in tools/colorref.py, textfont byte symmetry and break-fix controls. nanoemoji-equivalence blocked (not installed, no reference oracle); gradients, transforms, clip boxes and var paints deferred) |
 | 14.8 | Internal autohinter | open (decided 2026-11-24: own hinter, not just a ttfautohint interface; 13.3 hintref is the reference leg) |
 | 14.9 | Sources I/O (UFO, designspace) | open (Glyphs format stays out: closed spec) |
-| 14.10 | Validation/QA (fontbakery-equivalent) | open (extends fontcheck) |
+| 14.10 | Validation/QA (fontbakery-equivalent) | landed 2026-11-29: `validate/` module with 11 stable-code structural checks (container, required tables, outline/version, per-table + whole-file checksums, upem, hmetrics, loca length, cmap formats, name identity, macStyle), each pass/warn/fail with a narrow claim; 33-font corpus sweep at 0 failures and 0 warnings, byte-flip and field-mutation break-fix controls |
 | 14.11 | Glyph editor surface in the gallery | open (decided 2026-11-24: the one interactive exception; text editors stay out) |
 
 14.3g (GPOS contextual `pos …' …`) is deferred: no corpus carrier needs it, and the engine's contextual kern path is already pinned by `gpos_ctxkern_test.v`.
