@@ -1,8 +1,9 @@
 module font
 
-// Textfont parsed overlays (14.1b wave 1): human-readable `begin TAG ... end TAG`
-// sections for head, hhea, maxp, hmtx, OS/2, post, name and cmap. Glyf, CFF,
-// GSUB, GPOS and everything else stay raw hex.
+// Textfont parsed overlays (14.1b wave 1, 14.1 wave 2): human-readable
+// `begin TAG ... end TAG` sections for head, hhea, maxp, hmtx, OS/2, post,
+// name, cmap, fvar, avar and gasp. Glyf, CFF, GSUB, GPOS, GDEF and everything
+// else stay raw hex.
 //
 // A dump carries both: every `table TAG OFFSET HEX` line exactly as in 14.1a,
 // then the parsed blocks grouped after all table lines, in directory order.
@@ -49,14 +50,24 @@ module font
 // then, so a covered subtable is never half kept), non-contiguous or
 // trailing-padded subtable layouts, and format 14 tables that do not tile
 // exactly.
+//
+// Wave 2 adds the three small, well-covered variable/display tables: fvar
+// (axis and instance records), avar (per-axis F2Dot14 segment maps) and gasp
+// (ppem/behavior ranges). All three are refused unless their declared counts
+// tile the table exactly, so no byte can vanish on rebuild. fvar instance
+// records use two field words: `instance` when instance-size is 4+4*axes (no
+// postscript name id), `instance-ps` when it is 6+4*axes (one present). avar's
+// F2Dot14 values follow the same exact-decimal spelling as 16.16 Fixed, with a
+// 14-bit rather than a 16-bit fraction.
 
-// textfont_parsed_tags lists the wave 1 tables in canonical order. The dump
+// textfont_parsed_tags lists the covered tables in canonical order. The dump
 // walks the directory rather than this list, so order here is documentary.
-const textfont_parsed_tags = ['head', 'hhea', 'maxp', 'hmtx', 'OS/2', 'post', 'name', 'cmap']
+const textfont_parsed_tags = ['head', 'hhea', 'maxp', 'hmtx', 'OS/2', 'post', 'name', 'cmap', 'fvar',
+	'avar', 'gasp']
 
 // textfont_encode_parsed renders one table's bytes as parsed block lines (the
 // `begin`/`end` lines are added by the caller). It returns none when the table
-// is not a wave 1 table or its layout is one this file does not represent, in
+// is not a covered table or its layout is one this file does not represent, in
 // which case the dump keeps the raw line only. `all` carries every table's
 // bytes for the one cross-table read hmtx needs (num-metrics lives in hhea).
 fn textfont_encode_parsed(tag string, body []u8, all map[string][]u8) ?[]string {
@@ -83,6 +94,15 @@ fn textfont_encode_parsed(tag string, body []u8, all map[string][]u8) ?[]string 
 	}
 	if tag == 'cmap' {
 		return textfont_cmap_lines(body)
+	}
+	if tag == 'fvar' {
+		return textfont_fvar_lines(body)
+	}
+	if tag == 'avar' {
+		return textfont_avar_lines(body)
+	}
+	if tag == 'gasp' {
+		return textfont_gasp_lines(body)
 	}
 	return none
 }
@@ -114,6 +134,15 @@ fn textfont_decode_parsed(tag string, fields []string) ![]u8 {
 	}
 	if tag == 'cmap' {
 		return textfont_cmap_build(fields)
+	}
+	if tag == 'fvar' {
+		return textfont_fvar_build(fields)
+	}
+	if tag == 'avar' {
+		return textfont_avar_build(fields)
+	}
+	if tag == 'gasp' {
+		return textfont_gasp_build(fields)
 	}
 	return error('textfont: unknown parsed table ${tag}')
 }
@@ -1823,6 +1852,389 @@ fn textfont_cmap_f14_build(fields []string, mut cur TextfontCursor) ![]u8 {
 				textfont_w16(mut out, gid)
 			}
 		}
+	}
+	return out
+}
+
+// ---------- 14.1 wave 2: fvar, avar and gasp ----------
+//
+// These three are chosen for corpus coverage (fvar 20, avar 16, gasp 26 of the
+// 30 sfnt files) and because each has a fully countable layout: the declared
+// record count always tiles the table, so no byte can disappear on rebuild.
+// The styles are the wave 1 ones: kebab-case words, decimal integers, exact
+// decimals for fixed-point values, 0x codepoints and lowercase hex byte runs.
+
+// textfont_fvar_lines renders fvar: an eight-field header, one `axis` line per
+// axis (tag as a four-byte hex run, three exact-decimal Fixed limits, flags
+// and name id), then one line per instance. The instance line's word says
+// whether the optional postscript name id is present, so the reader never has
+// to guess from a count: `instance` is 4+4*axes bytes, `instance-ps` is
+// 6+4*axes. Every corpus fvar uses axes-offset 16 and axis-size 20, and the
+// header counts must tile the table exactly; anything else dumps raw-only.
+fn textfont_fvar_lines(b []u8) ?[]string {
+	if b.len < 16 {
+		return none
+	}
+	major := int(u16_be(b, 0))
+	minor := int(u16_be(b, 2))
+	axes_off := int(u16_be(b, 4))
+	reserved := int(u16_be(b, 6))
+	axis_count := int(u16_be(b, 8))
+	axis_size := int(u16_be(b, 10))
+	instance_count := int(u16_be(b, 12))
+	instance_size := int(u16_be(b, 14))
+	if major != 1 || minor != 0 {
+		return none
+	}
+	if axes_off != 16 || reserved != 2 || axis_size != 20 {
+		return none
+	}
+	if axis_count <= 0 || axis_count > 256 {
+		return none
+	}
+	if instance_size != 4 + 4 * axis_count && instance_size != 6 + 4 * axis_count {
+		return none
+	}
+	if 16 + axis_size * axis_count + instance_size * instance_count != b.len {
+		return none
+	}
+	mut out := []string{cap: 8 + axis_count + instance_count}
+	out << 'format-major ${major}'
+	out << 'format-minor ${minor}'
+	out << 'axes-offset ${axes_off}'
+	out << 'reserved ${reserved}'
+	out << 'axis-count ${axis_count}'
+	out << 'axis-size ${axis_size}'
+	out << 'instance-count ${instance_count}'
+	out << 'instance-size ${instance_size}'
+	for a in 0 .. axis_count {
+		at := 16 + a * axis_size
+		min_val := textfont_fixed_str(textfont_ri32(b, at + 4))
+		def_val := textfont_fixed_str(textfont_ri32(b, at + 8))
+		max_val := textfont_fixed_str(textfont_ri32(b, at + 12))
+		out << 'axis ${b[at..at + 4].hex()} ${min_val} ${def_val} ${max_val} ${u16_be(b, at + 16)} ${u16_be(b, at + 18)}'
+	}
+	inst_at := 16 + axis_size * axis_count
+	for i in 0 .. instance_count {
+		at := inst_at + i * instance_size
+		mut line := ''
+		mut coord_at := at + 4
+		if instance_size == 6 + 4 * axis_count {
+			line = 'instance-ps ${u16_be(b, at)} ${u16_be(b, at + 2)} ${u16_be(b, at + 4)}'
+			coord_at = at + 6
+		} else {
+			line = 'instance ${u16_be(b, at)} ${u16_be(b, at + 2)}'
+		}
+		for c in 0 .. axis_count {
+			line += ' ${textfont_fixed_str(textfont_ri32(b, coord_at + c * 4))}'
+		}
+		out << line
+	}
+	return out
+}
+
+// textfont_fvar_build rebuilds fvar. The header's instance-size selects the
+// instance line shape; the coordinate count must match axis-count exactly.
+fn textfont_fvar_build(fields []string) ![]u8 {
+	mut cur := TextfontCursor{}
+	major := int(textfont_f_u16(textfont_take(fields, mut cur, 'format-major')!, 0)!)
+	minor := int(textfont_f_u16(textfont_take(fields, mut cur, 'format-minor')!, 0)!)
+	axes_off := int(textfont_f_u16(textfont_take(fields, mut cur, 'axes-offset')!, 0)!)
+	reserved := int(textfont_f_u16(textfont_take(fields, mut cur, 'reserved')!, 0)!)
+	axis_count := int(textfont_f_u16(textfont_take(fields, mut cur, 'axis-count')!, 0)!)
+	axis_size := int(textfont_f_u16(textfont_take(fields, mut cur, 'axis-size')!, 0)!)
+	instance_count := int(textfont_f_u16(textfont_take(fields, mut cur, 'instance-count')!, 0)!)
+	instance_size := int(textfont_f_u16(textfont_take(fields, mut cur, 'instance-size')!, 0)!)
+	if major != 1 || minor != 0 || axes_off != 16 || reserved != 2 || axis_size != 20 {
+		return error('textfont: unknown fvar header')
+	}
+	if axis_count <= 0 || axis_count > 256 {
+		return error('textfont: bad fvar axis count')
+	}
+	has_ps := instance_size == 6 + 4 * axis_count
+	if instance_size != 4 + 4 * axis_count && !has_ps {
+		return error('textfont: bad fvar instance size')
+	}
+	mut out := []u8{cap: 16 + axis_size * axis_count + instance_size * instance_count}
+	textfont_w16(mut out, u16(major))
+	textfont_w16(mut out, u16(minor))
+	textfont_w16(mut out, u16(axes_off))
+	textfont_w16(mut out, u16(reserved))
+	textfont_w16(mut out, u16(axis_count))
+	textfont_w16(mut out, u16(axis_size))
+	textfont_w16(mut out, u16(instance_count))
+	textfont_w16(mut out, u16(instance_size))
+	for _ in 0 .. axis_count {
+		a := textfont_take(fields, mut cur, 'axis')!
+		textfont_arity(a, 6)!
+		tag := textfont_hex_decode(a[0])!
+		if tag.len != 4 {
+			return error('textfont: fvar axis tag is not 4 bytes')
+		}
+		out << tag
+		textfont_wi32(mut out, textfont_fixed_parse(a[1])!)
+		textfont_wi32(mut out, textfont_fixed_parse(a[2])!)
+		textfont_wi32(mut out, textfont_fixed_parse(a[3])!)
+		textfont_w16(mut out, textfont_f_u16(a, 4)!)
+		textfont_w16(mut out, textfont_f_u16(a, 5)!)
+	}
+	mut word := 'instance'
+	mut want := 2 + axis_count
+	if has_ps {
+		word = 'instance-ps'
+		want = 3 + axis_count
+	}
+	for _ in 0 .. instance_count {
+		rec := textfont_take(fields, mut cur, word)!
+		textfont_arity(rec, want)!
+		textfont_w16(mut out, textfont_f_u16(rec, 0)!)
+		textfont_w16(mut out, textfont_f_u16(rec, 1)!)
+		mut base := 2
+		if has_ps {
+			textfont_w16(mut out, textfont_f_u16(rec, 2)!)
+			base = 3
+		}
+		for c in 0 .. axis_count {
+			textfont_wi32(mut out, textfont_fixed_parse(rec[base + c])!)
+		}
+	}
+	if cur.pos != fields.len {
+		return error('textfont: trailing lines in fvar block')
+	}
+	return out
+}
+
+// textfont_f2dot14_str renders a signed 2.14 value as an exact decimal. The
+// fraction is a power of two so it always terminates; integer math only, for
+// the same reason a 16.16 Fixed never goes through a float.
+fn textfont_f2dot14_str(v i16) string {
+	mut x := i64(v)
+	mut out := ''
+	if x < 0 {
+		out = '-'
+		x = -x
+	}
+	out += '${x >> 14}'
+	mut frac := x & 0x3fff
+	if frac != 0 {
+		out += '.'
+		mut digs := ''
+		mut f := frac
+		for f != 0 {
+			f *= 10
+			digs += u8(`0` + u8(f >> 14)).ascii_str()
+			f &= 0x3fff
+		}
+		for digs.ends_with('0') {
+			digs = digs[..digs.len - 1]
+		}
+		out += digs
+	}
+	return out
+}
+
+// textfont_f2dot14_parse inverts textfont_f2dot14_str exactly. Each emitted
+// digit satisfies f = (f*10) mod 16384, so folding d*16384+f must divide by 10
+// at every step; a decimal that is not a real 2.14 expansion is refused.
+fn textfont_f2dot14_parse(s string) !i16 {
+	mut t := s
+	mut neg := false
+	if t.starts_with('-') {
+		neg = true
+		t = t[1..]
+	}
+	if t.len == 0 {
+		return error('textfont: bad 2.14 value')
+	}
+	tb := t.bytes()
+	mut dot := -1
+	for i, b in tb {
+		if b == `.` {
+			if dot >= 0 {
+				return error('textfont: bad 2.14 value')
+			}
+			dot = i
+		}
+	}
+	mut ip := t
+	mut fp := ''
+	if dot >= 0 {
+		ip = t[..dot]
+		fp = t[dot + 1..]
+	}
+	if ip.len == 0 {
+		return error('textfont: bad 2.14 value')
+	}
+	ip_v := textfont_dec_u64(ip)!
+	if ip_v > 2 {
+		return error('textfont: 2.14 value out of range')
+	}
+	fb := fp.bytes()
+	for b in fb {
+		if b < `0` || b > `9` {
+			return error('textfont: bad 2.14 value')
+		}
+	}
+	mut f := i64(0)
+	for i := fb.len - 1; i >= 0; i-- {
+		f = i64(fb[i] - `0`) * 16384 + f
+		if f % 10 != 0 {
+			return error('textfont: bad 2.14 value')
+		}
+		f /= 10
+	}
+	mut v := i64(ip_v) * 16384 + f
+	if neg {
+		v = -v
+	}
+	if v < -32768 || v > 32767 {
+		return error('textfont: 2.14 value out of range')
+	}
+	return i16(v)
+}
+
+// textfont_avar_lines renders avar: an 8-byte header then one `axis-map` line
+// per axis, holding the position-map count followed by its F2Dot14 from/to
+// pairs. Unlike a 16.16 Fixed, avar's coordinates are 2.14; they still print
+// as exact decimals. The maps must tile the table exactly.
+fn textfont_avar_lines(b []u8) ?[]string {
+	if b.len < 8 {
+		return none
+	}
+	major := int(u16_be(b, 0))
+	minor := int(u16_be(b, 2))
+	reserved := int(u16_be(b, 4))
+	axis_count := int(u16_be(b, 6))
+	if major != 1 || minor != 0 || reserved != 0 {
+		return none
+	}
+	if axis_count <= 0 || axis_count > 256 {
+		return none
+	}
+	mut at := 8
+	mut maps := []string{cap: axis_count}
+	for _ in 0 .. axis_count {
+		if at + 2 > b.len {
+			return none
+		}
+		n := int(u16_be(b, at))
+		at += 2
+		if n > 4096 || at + 4 * n > b.len {
+			return none
+		}
+		mut line := 'axis-map ${n}'
+		for p in 0 .. n {
+			pa := at + p * 4
+			line += ' ${textfont_f2dot14_str(textfont_ri16(b, pa))} ${textfont_f2dot14_str(textfont_ri16(b, pa + 2))}'
+		}
+		at += 4 * n
+		maps << line
+	}
+	if at != b.len {
+		return none
+	}
+	mut out := []string{cap: 4 + axis_count}
+	out << 'format-major ${major}'
+	out << 'format-minor ${minor}'
+	out << 'reserved ${reserved}'
+	out << 'axis-count ${axis_count}'
+	for m in maps {
+		out << m
+	}
+	return out
+}
+
+// textfont_avar_build rebuilds avar from its header and segment maps. Record
+// counts are recomputed from the map lines, which must match their stored
+// count, so a hand edit to one side only is caught by the raw comparison.
+fn textfont_avar_build(fields []string) ![]u8 {
+	mut cur := TextfontCursor{}
+	major := int(textfont_f_u16(textfont_take(fields, mut cur, 'format-major')!, 0)!)
+	minor := int(textfont_f_u16(textfont_take(fields, mut cur, 'format-minor')!, 0)!)
+	reserved := int(textfont_f_u16(textfont_take(fields, mut cur, 'reserved')!, 0)!)
+	axis_count := int(textfont_f_u16(textfont_take(fields, mut cur, 'axis-count')!, 0)!)
+	if major != 1 || minor != 0 || reserved != 0 {
+		return error('textfont: unknown avar header')
+	}
+	if axis_count <= 0 || axis_count > 256 {
+		return error('textfont: bad avar axis count')
+	}
+	mut out := []u8{cap: 64}
+	textfont_w16(mut out, u16(major))
+	textfont_w16(mut out, u16(minor))
+	textfont_w16(mut out, u16(reserved))
+	textfont_w16(mut out, u16(axis_count))
+	for _ in 0 .. axis_count {
+		m := textfont_take(fields, mut cur, 'axis-map')!
+		if m.len < 1 {
+			return error('textfont: empty avar axis-map')
+		}
+		n := int(textfont_f_u64(m, 0)!)
+		if n > 4096 || m.len != 1 + 2 * n {
+			return error('textfont: avar axis-map count does not match its values')
+		}
+		textfont_w16(mut out, u16(n))
+		for p in 0 .. n {
+			textfont_wi16(mut out, textfont_f2dot14_parse(m[1 + p * 2])!)
+			textfont_wi16(mut out, textfont_f2dot14_parse(m[2 + p * 2])!)
+		}
+	}
+	if cur.pos != fields.len {
+		return error('textfont: trailing lines in avar block')
+	}
+	return out
+}
+
+// textfont_gasp_lines renders gasp: a version, a range count and one
+// `range <max-ppem> <behavior>` line per range, in table order. The count must
+// tile the table exactly; versions other than 0 and 1 dump raw-only.
+fn textfont_gasp_lines(b []u8) ?[]string {
+	if b.len < 4 {
+		return none
+	}
+	ver := int(u16_be(b, 0))
+	if ver != 0 && ver != 1 {
+		return none
+	}
+	cnt := int(u16_be(b, 2))
+	if 4 + 4 * cnt != b.len {
+		return none
+	}
+	mut out := []string{cap: cnt + 2}
+	out << 'version ${ver}'
+	out << 'range-count ${cnt}'
+	for i in 0 .. cnt {
+		out << 'range ${u16_be(b, 4 + i * 4)} ${u16_be(b, 6 + i * 4)}'
+	}
+	return out
+}
+
+// textfont_gasp_build rebuilds gasp from its version and range lines.
+fn textfont_gasp_build(fields []string) ![]u8 {
+	mut cur := TextfontCursor{}
+	ver_parts := textfont_take(fields, mut cur, 'version')!
+	textfont_arity(ver_parts, 1)!
+	ver := int(textfont_f_u64(ver_parts, 0)!)
+	if ver != 0 && ver != 1 {
+		return error('textfont: unknown gasp version ${ver}')
+	}
+	cnt_parts := textfont_take(fields, mut cur, 'range-count')!
+	textfont_arity(cnt_parts, 1)!
+	cnt := textfont_f_u64(cnt_parts, 0)!
+	if cnt > 65535 {
+		return error('textfont: bad gasp range count')
+	}
+	mut out := []u8{cap: 4 + 4 * int(cnt)}
+	textfont_w16(mut out, u16(ver))
+	textfont_w16(mut out, u16(cnt))
+	for _ in 0 .. cnt {
+		r := textfont_take(fields, mut cur, 'range')!
+		textfont_arity(r, 2)!
+		textfont_w16(mut out, textfont_f_u16(r, 0)!)
+		textfont_w16(mut out, textfont_f_u16(r, 1)!)
+	}
+	if cur.pos != fields.len {
+		return error('textfont: trailing lines in gasp block')
 	}
 	return out
 }

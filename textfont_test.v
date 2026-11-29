@@ -219,8 +219,9 @@ fn test_textfont_break_fix() {
 // ---------- 14.1b wave 1: parsed table overlays ----------
 //
 // The design under test: dumps carry raw table lines plus `begin TAG ... end
-// TAG` blocks for head, hhea, maxp, hmtx, OS/2, post, name and cmap; load
-// rebuilds each block and refuses any disagreement with the raw line. Two
+// TAG` blocks for head, hhea, maxp, hmtx, OS/2, post, name, cmap (wave 1) and
+// fvar, avar, gasp (wave 2); load rebuilds each block and refuses any
+// disagreement with the raw line. Two
 // deviations from the scoping pass are pinned here rather than silently
 // carried: (1) cmap is segment/group-level, not a flat codepoint map, because
 // byte-equality forces it — a flat map cannot reproduce subtable choice,
@@ -233,6 +234,13 @@ fn test_textfont_break_fix() {
 
 // textfont_join rejoins split dump lines, restoring the trailing newline the
 // dump ends with.
+// textfont_wave_tags lists every table with a parsed overlay, wave 1 plus
+// wave 2, in directory order. The corpus-coverage and fallback tests both use
+// it so adding a table cannot leave one test behind.
+fn textfont_wave_tags() []string {
+	return ['head', 'hhea', 'maxp', 'hmtx', 'OS/2', 'post', 'name', 'cmap', 'fvar', 'avar', 'gasp']
+}
+
 fn textfont_join(tlines []string) string {
 	return tlines.join('\n') + '\n'
 }
@@ -546,14 +554,14 @@ fn textfont_synth(tags []string, bodies [][]u8) []u8 {
 fn test_textfont_parsed_corpus_coverage() {
 	fonts := textfont_corpus_fonts()
 	assert fonts.len >= 25
-	wave1 := ['head', 'hhea', 'maxp', 'hmtx', 'OS/2', 'post', 'name', 'cmap']
+	wave := textfont_wave_tags()
 	for path in fonts {
 		raw := os.read_bytes(path) or { panic('${path} is not readable: ${err}') }
 		sfnt := font.parse_sfnt(raw) or { panic('${path} would not parse: ${err}') }
 		text := font.textfont_dump(raw) or { panic('${path} refused: ${err}') }
-		// Every wave 1 table present gets a parsed block: no silent raw-only
+		// Every covered table present gets a parsed block: no silent raw-only
 		// on the corpus.
-		for tag in wave1 {
+		for tag in wave {
 			if tag in sfnt.tables {
 				assert textfont_has_block(text, tag), '${path} has no ${tag} block'
 			}
@@ -586,7 +594,7 @@ fn test_textfont_parsed_fallback() {
 	text := font.textfont_dump(raw) or { panic('Amiri would not dump: ${err}') }
 	assert textfont_has_block(text, 'head'), 'Amiri dump has no head block'
 	stripped := textfont_strip_blocks(text)
-	for tag in ['head', 'hhea', 'maxp', 'hmtx', 'OS/2', 'post', 'name', 'cmap'] {
+	for tag in textfont_wave_tags() {
 		assert !textfont_has_block(stripped, tag), 'strip left a ${tag} block'
 	}
 	// Missing blocks fall back to raw-only: the 14.1a text still loads to the
@@ -1124,4 +1132,137 @@ fn test_textfont_parsed_f0() {
 	if _ := font.textfont_load(bad) {
 		assert false, 'disagreeing synth cmap loaded without error'
 	}
+}
+
+// ---------- 14.1 wave 2: fvar, avar and gasp overlays ----------
+//
+// All three chosen for corpus coverage and for having a countable layout: the
+// declared record count tiles the table, so a hand edit on one side only can
+// never be silently repaired. fvar's two instance spellings are both pinned
+// (Cascadia uses the short form, FiraCode the postscript-name form); avar's
+// 2.14 decimals are pinned against the raw bytes; gasp's single range is
+// pinned as the smallest useful block.
+
+fn test_textfont_parsed_gasp() {
+	raw := os.read_bytes('testdata/fonts/Amiri-Regular.ttf') or {
+		panic('Amiri-Regular.ttf is not readable: ${err}')
+	}
+	text := font.textfont_dump(raw) or { panic('Amiri would not dump: ${err}') }
+	assert textfont_field_val(text, 'gasp', 'version') == '1', 'gasp version is not 1'
+	assert textfont_field_val(text, 'gasp', 'range-count') == '1', 'gasp range count is not 1'
+	assert textfont_field_val(text, 'gasp', 'range') == '65535 15', 'gasp range is not 65535 15'
+	assert font.textfont_load(text) or { panic('gasp round-trip refused: ${err}') } == raw
+	// A parsed-only behavior flip disagrees with the raw line: refuse.
+	flipped := textfont_set_field(text, 'gasp', 'range', '65535 7')
+	if _ := font.textfont_load(flipped) {
+		assert false, 'disagreeing gasp block loaded without error'
+	}
+	// The coherent edit changes only the behavior half of the range.
+	coherent := textfont_set_field(textfont_patch_hex(text, 'gasp', 6, '0007'), 'gasp', 'range',
+		'65535 7')
+	moved := font.textfont_load(coherent) or { panic('coherent gasp edit would not load: ${err}') }
+	assert textfont_changed_tables(raw, moved) == ['gasp', 'head'], 'gasp edit moved other tables'
+	redump := font.textfont_dump(moved) or { panic('re-dump failed: ${err}') }
+	assert textfont_same_except_adjustment(redump, coherent), 'gasp edit is not idempotent'
+	// A count that does not tile the table, and an unknown version, both refuse.
+	if _ := font.textfont_load(textfont_set_field(text, 'gasp', 'range-count', '2')) {
+		assert false, 'short gasp block loaded without error'
+	}
+	if _ := font.textfont_load(textfont_set_field(text, 'gasp', 'version', '2')) {
+		assert false, 'unknown gasp version loaded without error'
+	}
+}
+
+fn test_textfont_parsed_fvar() {
+	raw := os.read_bytes('testdata/fonts/CascadiaCode-Variable.ttf') or {
+		panic('CascadiaCode-Variable.ttf is not readable: ${err}')
+	}
+	text := font.textfont_dump(raw) or { panic('Cascadia would not dump: ${err}') }
+	assert textfont_field_val(text, 'fvar', 'axis-count') == '1', 'fvar axis count is not 1'
+	assert textfont_field_val(text, 'fvar', 'instance-count') == '5', 'fvar instance count is not 5'
+	assert textfont_field_val(text, 'fvar', 'instance-size') == '8', 'fvar instance size is not 8'
+	assert textfont_field_val(text, 'fvar', 'axis') == '77676874 200 400 700 0 256', 'fvar axis record is wrong'
+	assert font.textfont_load(text) or { panic('fvar round-trip refused: ${err}') } == raw
+	// A parsed-only axis change disagrees with the raw line: refuse.
+	flipped := textfont_set_field(text, 'fvar', 'axis', '77676874 200 400 750 0 256')
+	if _ := font.textfont_load(flipped) {
+		assert false, 'disagreeing fvar block loaded without error'
+	}
+	// 750.0 is 0x02ee0000 at byte 28 (axis max after the 16-byte header and
+	// the tag/min/default fields). Both sides move together here.
+	coherent := textfont_set_field(textfont_patch_hex(text, 'fvar', 28, '02ee0000'), 'fvar',
+		'axis', '77676874 200 400 750 0 256')
+	moved := font.textfont_load(coherent) or { panic('coherent fvar edit would not load: ${err}') }
+	assert textfont_changed_tables(raw, moved) == ['fvar', 'head'], 'fvar edit moved other tables'
+	redump := font.textfont_dump(moved) or { panic('re-dump failed: ${err}') }
+	assert textfont_same_except_adjustment(redump, coherent), 'fvar edit is not idempotent'
+	// Short axis line refuses.
+	if _ := font.textfont_load(textfont_set_field(text, 'fvar', 'axis', '77676874 200 400 700')) {
+		assert false, 'short fvar axis loaded without error'
+	}
+
+	// The other instance spelling carries an explicit postscript name id.
+	ps_raw := os.read_bytes('testdata/fonts/FiraCode-Variable.ttf') or {
+		panic('FiraCode-Variable.ttf is not readable: ${err}')
+	}
+	ps_text := font.textfont_dump(ps_raw) or { panic('FiraCode would not dump: ${err}') }
+	assert textfont_field_val(ps_text, 'fvar', 'instance-size') == '10', 'FiraCode fvar instance size is not 10'
+	ps_val := textfont_field_val(ps_text, 'fvar', 'instance-ps')
+	ps_bits := ps_val.split(' ')
+	assert ps_bits.len == 4, 'FiraCode instance-ps holds ${ps_bits.len} values, want 4'
+	assert ps_bits[2] == '300', 'FiraCode postscript name id is not 300'
+	assert font.textfont_load(ps_text) or { panic('FiraCode fvar refused: ${err}') } == ps_raw
+	// A postscript form where the raw line has none disagrees: refuse.
+	if _ := font.textfont_load(textfont_set_field(ps_text, 'fvar', 'instance-size', '8')) {
+		assert false, 'wrong fvar instance size loaded without error'
+	}
+}
+
+fn test_textfont_parsed_avar() {
+	raw := os.read_bytes('testdata/fonts/CascadiaCode-Variable.ttf') or {
+		panic('CascadiaCode-Variable.ttf is not readable: ${err}')
+	}
+	text := font.textfont_dump(raw) or { panic('Cascadia would not dump: ${err}') }
+	assert textfont_field_val(text, 'avar', 'axis-count') == '1', 'avar axis count is not 1'
+	map_val := textfont_field_val(text, 'avar', 'axis-map')
+	bits := map_val.split(' ')
+	assert bits.len == 11, 'avar axis-map holds ${bits.len} values, want 11'
+	assert bits[0] == '5' && bits[1] == '-1' && bits[2] == '-1', 'first avar pair is not -1/-1'
+	assert font.textfont_load(text) or { panic('avar round-trip refused: ${err}') } == raw
+	// A parsed-only 2.14 flip disagrees with the raw line: refuse.
+	mut flat := bits.clone()
+	flat[2] = '-0.5'
+	if _ := font.textfont_load(textfont_set_field(text, 'avar', 'axis-map', flat.join(' '))) {
+		assert false, 'disagreeing avar block loaded without error'
+	}
+	// Byte 12 is the first toCoordinate (0xc000); 0xe000 is -0.5 in 2.14.
+	coherent := textfont_set_field(textfont_patch_hex(text, 'avar', 12, 'e000'), 'avar',
+		'axis-map', flat.join(' '))
+	moved := font.textfont_load(coherent) or { panic('coherent avar edit would not load: ${err}') }
+	assert textfont_changed_tables(raw, moved) == ['avar', 'head'], 'avar edit moved other tables'
+	redump := font.textfont_dump(moved) or { panic('re-dump failed: ${err}') }
+	assert textfont_same_except_adjustment(redump, coherent), 'avar edit is not idempotent'
+	// A decimal that is not a 2.14 expansion refuses, as does a wrong pair count.
+	bad_bits := ['5', '0.123', '0', '0', '0', '0', '0', '0', '0', '0', '0']
+	if _ := font.textfont_load(textfont_set_field(text, 'avar', 'axis-map', bad_bits.join(' '))) {
+		assert false, 'non-2.14 avar value loaded without error'
+	}
+	if _ := font.textfont_load(textfont_set_field(text, 'avar', 'axis-map', '4 0 0')) {
+		assert false, 'short avar axis-map loaded without error'
+	}
+}
+
+fn test_textfont_parsed_wave2_refusals() {
+	maxp10 := [u8(0), u8(1), u8(0), u8(0), u8(0), u8(2), u8(0), u8(0), u8(0), u8(0)]
+	// gasp with a stray trailing byte, and with an unknown version.
+	gasp_pad := [u8(0), u8(1), u8(0), u8(1), u8(0xff), u8(0xff), u8(0), u8(0x0f), u8(0)]
+	textfont_parsed_refusal(['gasp', 'maxp'], [gasp_pad, maxp10], 'gasp')
+	gasp_v2 := [u8(0), u8(2), u8(0), u8(1), u8(0xff), u8(0xff), u8(0), u8(0x0f)]
+	textfont_parsed_refusal(['gasp', 'maxp'], [gasp_v2, maxp10], 'gasp')
+	// fvar with a nonstandard axis size; avar with an unclaimed trailing byte.
+	fvar24 := [u8(0), u8(1), u8(0), u8(0), u8(0), u8(16), u8(0), u8(2), u8(0), u8(1), u8(0), u8(24),
+		u8(0), u8(0), u8(0), u8(8)]
+	textfont_parsed_refusal(['fvar', 'maxp'], [fvar24, maxp10], 'fvar')
+	avar_pad := [u8(0), u8(1), u8(0), u8(0), u8(0), u8(0), u8(0), u8(1), u8(0), u8(0), u8(0)]
+	textfont_parsed_refusal(['avar', 'maxp'], [avar_pad, maxp10], 'avar')
 }
