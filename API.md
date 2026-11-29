@@ -443,9 +443,12 @@ fontTools' LayerListBuilder does. `parse_colr` now reads that graph: formats
 offsets or a PaintSolid without a CPAL entry are errors. `Face.render_colr_v1`
 is the fallible entry point; `Face.render_color` takes the v1 path for a base
 that names one, so a scratch font built from these writers paints through the
-same stb/tint/source-over path as v0. Gradients, transforms, clip boxes, var
-paints and v1 palette variants are deferred; nanoemoji equivalence is blocked
-(no reference installed). Reference pins live in `tools/colorref.py`
+same stb/tint/source-over path as v0. 14.7b adds linear/radial/sweep gradients
+(and their VarColor forms), `PaintVarSolid` with a real ItemVariationStore +
+DeltaSetIndexMap, and `PaintTransform` with inverse resampling;
+`build_colr_v1_paint`, `parse_colr_paints` and `Face.render_colr_v1_paint` own
+them, and `render_color` delegates extended graphs to that painter. Clip boxes
+remain deferred; nanoemoji equivalence is blocked (no reference installed). Reference pins live in `tools/colorref.py`
 (fontTools 4.66.1 decompilation and a Python source-over twin).
 
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph

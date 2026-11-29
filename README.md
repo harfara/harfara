@@ -52,18 +52,21 @@ fn main() {
 | Part | Replaces | Status |
 | --- | --- | --- |
 | `harfara.ucd` | — (shared data) | Generated UCD tables, decoded once into `Properties`; case mapping included |
-| `harfara.font` | FreeType's loading side, fontTools' reading side | sfnt/TTC containers, WOFF1 and WOFF2 read, cmap, metrics, variation-store reading |
+| `harfara.font` | FreeType's loading side, fontTools' reading side | sfnt/TTC containers, WOFF1 and WOFF2 read, cmap, metrics, variation-store reading, text round-trip (14.1), the 14.8 internal autohinter, extended COLR v1 paints (14.7b) |
 | `harfara.brotli` | brotli's decoder | Decoder-only pure-V subset vendored in-tree (no encoder); WOFF2 inflates through it |
 | `harfara.shape` | HarfBuzz core | Normalization, bidi, joining, GSUB/GPOS application, case mapping |
 | `harfara.layout` | Pango's layout math | Line breaking, wrapping, measuring, vertical lines and columns |
 | `harfara.raster` | FreeType's rendering side | Hinted box-and-fill, color, synth/LCD, stroker behind the same contract |
 | `harfara.inspect` | fontTools' reading side | Reports on tables, features, scripts, coverage, variable axes and instances |
-| `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; COLR v0 layer closure with record pruning, CPAL kept intact, COLR v1 refused with its reason |
+| `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; COLR v0 layer closure with record pruning, CPAL kept intact; directory-level `merge_fonts` (14.6c) |
+| `harfara.sources` | UFO/designspace source files | UFO v3 + designspace v5 read/write through a canonical XML writer (14.9) |
+| `harfara.validate` | fontbakery (narrow subset) | 11 stable-code structural checks with pass/warn/fail over every committed font (14.10) |
 | generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash + stb_truetype | Atlas packing, coverage quantize/gamma/blur, visual-order quads, search order — caller-owned atlas, no FONS types |
 | providers | fontconfig / Core Text / DirectWrite | All three landed; none elsewhere |
 
-Dependencies run one way — `layout` → `shape` → `font` → `ucd` — and no part
-imports a tool.
+Dependencies run one way — `layout` → `shape` → `font` → `ucd` — with `raster`,
+`brotli`, `sources` and `validate` leaves that import no harfara module; no part
+imports a tool, and no tool is imported.
 
 ## What it does
 
@@ -794,7 +797,14 @@ font/sfnt.v       the font file: tables, collections, offsets
 font/woff.v       WOFF1 containers, unwrapped to sfnt before parsing
 font/woff2.v      WOFF2 containers (brotli inflate + transform rebuild), unwrapped to sfnt
 font/textfont.v   text round-trip: sfnt container as canonical text and back, byte-identical
-font/textfont_parsed.v   14.1b wave 1 parsed overlays: head/hhea/maxp/hmtx/OS/2/post/name/cmap as begin/end blocks
+font/textfont_parsed.v   14.1b parsed overlays: head/hhea/maxp/hmtx/OS/2/post/name/cmap (wave 1) and fvar/avar/gasp (wave 2) as begin/end blocks, fail-closed on rebuild mismatch
+font/autohint.v    14.8 internal autohinter: stem/blue-zone detection and monotone whole-pixel fitting for simple glyf outlines (Face.autohint_fit/box/rasterize)
+font/color.v       COLR v0/v1 reading, paint rendering and CPAL palettes; woff/embedded/sbix/SVG color boxes
+font/color_paint.v 14.7b extended COLR v1: linear/radial/sweep gradients, VarColor forms, PaintTransform with inverse resampling; rendered through render_color
+font/hint.v        TrueType bytecode interpreter and the original grid-fit entry point
+subset/merge.v    14.6c directory-level union of two sfnt files through the shared builder; conflicting tags and outline mixes refused
+sources/          14.9 UFO v3 and designspace v5 I/O: canonical sorted-attribute XML writer and byte-stable fixtures
+validate/         14.10 structural font QA: stable check codes, pass/warn/fail results and an aggregated summary
 font/builder.v      14.2a in-memory builder core: set(tag, bytes) per table, build() lays out tag-sorted, 4-aligned, checksummed sfnt with the head adjustment patch
 font/build_tables.v   14.2b fixed-size writers: build_head/build_maxp(_05)/build_hhea emit spec-layout bytes for Builder.set; 14.2c metrics + empty outlines: build_hmtx (long records + short tail bearings) and build_empty_glyf_loca (empty glyf, all-zero loca); 14.2d coverage + identity: build_cmap4 (sorted BMP segments, idDelta/glyphIdArray, shared (3,1)/(0,3) records) and build_name_minimal (four Windows Unicode name records, UTF-16BE) — together a font built from scratch loads, maps and names itself; 14.4a adds build_fvar (axis + instance specs to exact 16.16 Fixed, axisSize pinned to 20, zero or more named instances) and build_name_with_extras (sorted Windows-Unicode records above ID 6) so a scratch font reports axes and named instances through shape.Font, byte-pinned against FiraCode's fvar; 14.4a also adds build_gvar (minimal short-offset gvar with one embedded peak tuple per glyph, shared all-points run, zero/byte/word delta runs, zero tuples skipped)
 font/instancer.v     14.4a static instance: instantiate_static(font_bytes, coords) bakes one coordinate per axis into glyf/loca/hmtx, drops fvar/gvar/avar/HVAR (HVAR advances authoritative), re-encodes simple glyphs with carried on-curve bits; result loads through shape.Font with is_variable() false, varLib static=True pinned; 14.4b partial instance: instantiate_partial(font_bytes, axis_limits) pins named axes (AxisLimit{tag, coord}), keeps glyf/loca/hmtx, rebuilds gvar on the remaining axes with pinned tent scalars folded into deltas (fully pinned tuples become gain tuples), reduces fvar/avar and drops HVAR, so the product stays variable with the reduced axes; all axes pinned folds to static; var_read_avar also reads plain avar 2.0 segment maps, refusing cross-axis avar2 stores

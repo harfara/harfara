@@ -1443,9 +1443,10 @@ owns the queue.
   the CI-pinned 4.66.1, and neither hb-subset nor fontations is available in
   CI, so there is no second implementation to measure tables or patches
   against. Unblocks on a CI reference that emits IFT tables.
-- Font merging: deferred to 14.6c. 14.6a finished the subset++ half; merging
-  needs its own glyph-id and table-collision policy, and is not folded into
-  this commit.
+- Font merging: landed as 14.6c — `subset.merge_fonts` is a directory-level
+  union of two sfnt files through the shared builder; conflicting shared tags
+  and outline-format mixes are refused with reasons. CID-keyed CFF remains
+  blocked on a committable carrier and IFT on a reference oracle.
 
 **Phase 13 CFF2 — reader landed 2026-11-22.** The gate was the missing
 carrier face, now committed: `SourceSans3VF-Upright.otf` (OFL, 2478
@@ -1686,6 +1687,20 @@ with 4-byte padding and recomputed checksums plus head adjustment; the
 rebuilt sfnt loads identically to the TTF (table-by-table pins against
 fontTools). Corrupt transforms and truncated streams refuse with the
 reason; WOFF2 *write* is refused — no encoder lives in this tree.
+
+**Phase 14 queue complete 2026-11-29.** 14.0 WOFF2 read, 14.1 text round-trip
+(container + two waves of parsed overlays), 14.2 builder, 14.3 feature
+compiler, 14.4 variable builder + instancer, 14.5 format conversion,
+14.6 subset++ + directory-level merge, 14.7 COLR v1 writing including
+gradients/VarColor/transforms, 14.8 the internal autohinter, 14.9 UFO and
+designspace source I/O, 14.10 structural validation and 14.11 the gallery's
+glyph editor all landed. The R1→R4 order held: a writer only landed after
+the round-trip could prove it byte-symmetric. What stays open is only what
+the table marks blocked on a missing carrier or reference oracle (AAT `morx`,
+Graphite, CID-keyed CFF, IFT, nanoemoji equivalence, the full bytecode
+interpreter, variable CFF2→gvar, COLR clip boxes) — none is schedulable
+without that external input. Final gate on the merged tree: 110 test files
+green, formatter and ratchet clean, three-platform CI and difftest 0/0.
 
 ## Explicitly not planned
 

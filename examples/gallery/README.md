@@ -1,9 +1,11 @@
 # gallery
 
-An interactive example: one ui2 window, a list of thirteen HarfAra features,
-and a live page for each one. The controls belong to ui2; the stage is a
-bitmap that HarfAra renders again on every parameter change. The numbers under
-the picture come from the same layout that was drawn.
+An interactive example: one ui2 window, a list of fourteen HarfAra features,
+and a live page for each one — including the glyph editor, where you pick a
+glyph, drag its on/off-curve points, toggle a flag and rebuild the sfnt. The
+controls belong to ui2; the stage is a bitmap that HarfAra renders again on
+every parameter change. The numbers under the picture come from the same
+layout that was drawn.
 
 ## Run
 

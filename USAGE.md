@@ -1,6 +1,6 @@
 # Usage
 
-Using HarfAra from V and from C: the five-minute path, the build recipes, and
+Using HarfAra from V: the five-minute path, the build recipes, and
 the full API with its ownership rules.
 
 ## V in five minutes
