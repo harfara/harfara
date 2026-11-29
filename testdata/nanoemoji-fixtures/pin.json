@@ -1,0 +1,108 @@
+{
+  "what": "Measured nanoemoji 0.16.0 reference for the pinned HarfAra COLR v1 subset. Tools/nanoemoji_ref.py regenerates these fixtures when nanoemoji is on PATH and decompiles them with fontTools otherwise; nanoemoji_test.v reads the committed fonts and asserts the same numbers without Python.",
+  "versions": {
+    "nanoemoji": "0.16.0",
+    "fontTools": "4.69.1",
+    "picosvg": "0.23.0",
+    "resvg": "0.44.0"
+  },
+  "flags": [
+    "--color_format=glyf_colr_1",
+    "--upem=1000",
+    "--width=1000",
+    "--ascender=800",
+    "--descender=-200",
+    "--family=HarfAraNano",
+    "--pretty_print"
+  ],
+  "conventions": {
+    "harfara_left": "distance left of the pen, so a glyph right of the pen has a negative left; resvg bbox.x is the positive offset from the SVG viewBox xMin",
+    "harfara_top": "distance above the baseline; resvg rows are measured down from the viewBox top",
+    "render_colors": "HarfAra passes opaque white as fg; the fixture paints come from CPAL, so fg is never used"
+  },
+  "fixtures": {
+    "one": {
+      "svg": "u1F601.svg",
+      "ttf": "one.ttf",
+      "glyph": "u1F601",
+      "base_gid": 2,
+      "extra_flags": ["--reuse_tolerance=-1"],
+      "colr_hex": "000100000000000000000000000000000022000000000000003700000000000000000000000100020000000a0a0000060003020000400001000000010002000200000c010064006403200258",
+      "cpal_hex": "00000001000100010000000e00000000ffff",
+      "paint_tree": {"format": 10, "glyph": 3, "child": {"format": 2, "palette": 0, "alpha": 1.0}},
+      "clip_box": [100, 100, 800, 600],
+      "palette_rgba": [[255, 0, 0, 255]],
+      "harfara_writer": {
+        "api": "build_colr_v1_clip(CpKind.glyph root: gid 3, solid palette 0 alpha 0x4000; clip_static(2,2,100,100,800,600))",
+        "colr_hex": "000100000000000000000000000000000022000000000000003700000000000000000000000100020000000a0a0000060003020000400001000000010002000200000c010064006403200258",
+        "cpal_hex": "00000001000100010000000e00000000ffff",
+        "byte_parity": "COLR and CPAL are byte-identical to nanoemoji"
+      },
+      "render": {
+        "8": {"box": [7, 5], "left": 0, "top": 5, "alpha_sum": 5712, "opaque": 15, "checksum": 14637,
+              "pixels_hex": "ff000029ff0000ccff0000ccff0000ccff0000ccff0000ccff000052ff000033ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff000033ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff000033ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff00000aff000033ff000033ff000033ff000033ff000033ff000014"},
+        "80": {"box": [56, 40], "left": -8, "top": 48, "alpha_sum": 571200, "opaque": 2240, "checksum": 1142400}
+      },
+      "reference_render": {
+        "source": "nanoemoji.generate_svgs_from_colr of the committed TTF, rasterized by resvg 0.44.0",
+        "8": {"bbox": [0, 1, 7, 6], "alpha_sum": 5868, "opaque": 15, "checksum": 14793},
+        "80": {"bbox": [8, 16, 64, 56], "alpha_sum": 571200, "opaque": 2240, "checksum": 1142400},
+        "note": "At 80px the glyph edges land on whole pixels and HarfAra matches resvg's area, alpha sum and checksum. At 8px both rasterizers antialias differently, so only HarfAra's own pixels are pinned byte-for-byte."
+      }
+    },
+    "overlap": {
+      "svg": "u1F600.svg",
+      "ttf": "overlap.ttf",
+      "glyph": "u1F600",
+      "base_gid": 2,
+      "extra_flags": ["--reuse_tolerance=-1"],
+      "colr_hex": "000100000000000000000000000000000022000000320000005400000000000000000000000100020000000a010200000000000000020000000c000000170a000006000302000140000a0000060004020000400001000000010002000200000c010000ff3803e80320",
+      "cpal_hex": "00000002000100020000000e000000ff00ff0000ffff",
+      "paint_tree": {"format": 1, "layers": [
+        {"format": 10, "glyph": 3, "child": {"format": 2, "palette": 1, "alpha": 1.0}},
+        {"format": 10, "glyph": 4, "child": {"format": 2, "palette": 0, "alpha": 1.0}}
+      ]},
+      "clip_box": [0, -200, 1000, 800],
+      "palette_rgba": [[0, 255, 0, 255], [255, 0, 0, 255]],
+      "harfara_writer": {
+        "api": "build_colr_v1(ColrV1Base gid 2 over PaintGlyph 3 solid 1 and PaintGlyph 4 solid 0), then attach_colr_clip(clip_static(2,2,0,-200,1000,800))",
+        "colr_hex": "000100000000000000000000000000000022000000320000005400000000000000000000000100020000000a010200000000000000020000000c000000120a00000c00030a00000b00040200014000020000400001000000010002000200000c010000ff3803e80320",
+        "cpal_hex": "00000002000100020000000e000000ff00ff0000ffff",
+        "byte_parity": "CPAL is byte-identical; COLR differs only in LayerList paint interleaving (HarfAra keeps shared layer paints in the LayerList, nanoemoji/fontTools interleaves a PaintSolid after each PaintGlyph). fontTools decompiles both to the paint_tree above."
+      },
+      "render": {
+        "8": {"box": [8, 9], "left": 0, "top": 7, "alpha_sum": 11097, "checksum": 24867},
+        "80": {"box": [80, 80], "left": 0, "top": 64, "alpha_sum": 1109760, "opaque": 4352, "checksum": 2219520}
+      },
+      "reference_render": {
+        "source": "nanoemoji.generate_svgs_from_colr of the committed TTF, rasterized by resvg 0.44.0",
+        "8": {"bbox": [0, 0, 8, 8], "alpha_sum": 10939, "opaque": 32, "checksum": 22670},
+        "80": {"bbox": [0, 0, 80, 80], "alpha_sum": 1109760, "opaque": 4352, "checksum": 2219520},
+        "note": "At 80px HarfAra matches resvg's area, alpha sum and checksum exactly. At 8px antialiasing differs; no pixel claim is made there."
+      }
+    },
+    "reuse": {
+      "svg": "u1F600.svg",
+      "ttf": "reuse.ttf",
+      "glyph": "u1F600",
+      "base_gid": 2,
+      "extra_flags": [],
+      "colr_hex": "000100000000000000000000000000000022000000320000005c00000000000000000000000100020000000a010200000000000000020000000c000000170a000006000302000140000e0000080190fe700a0000060003020000400001000000010002000200000c010000ff3803e80320",
+      "cpal_hex": "00000002000100020000000e000000ff00ff0000ffff",
+      "palette_rgba": [[0, 255, 0, 255], [255, 0, 0, 255]],
+      "paint_tree": {"format": 1, "layers": [
+        {"format": 10, "glyph": 3, "child": {"format": 2, "palette": 1, "alpha": 1.0}},
+        {"format": 14, "dx": 400, "dy": -400, "child": {"format": 10, "glyph": 3, "child": {"format": 2, "palette": 0, "alpha": 1.0}}}
+      ]},
+      "harfara_refusal": "COLR v1: paint format 14 is not supported, want 1, 2, 10 or 11",
+      "harfara_extended_refusal": "COLR paint: paint format 14 is not supported",
+      "byte_parity": "not claimed: nanoemoji's default shape reuse emits PaintTranslate (format 14), which HarfAra's compact reader and painter refuse by name"
+    }
+  },
+  "unproven": [
+    "PaintTranslate (format 14) and the rest of the v1 transform/gradient/var paint space that nanoemoji can emit; HarfAra refuses format 14 with its number rather than guessing.",
+    "nanoemoji's own font rasterizer (Skia colr_test) was not available, so the rendering oracle is nanoemoji's COLR-to-SVG conversion plus its bundled resvg 0.44.0, not Skia.",
+    "Byte parity of the two-layer COLR table: HarfAra and fontTools interleave the same paint tree differently; only decompiled-tree parity is claimed there.",
+    "Bitmap/color formats other than glyf_colr_1 (cbdt, sbix, cff_colr_0/1, SVG-in-OT) are out of this slice."
+  ]
+}
