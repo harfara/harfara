@@ -58,7 +58,7 @@ pub fn instantiate_static(font_bytes []u8, coords []f64) ![]u8 {
 	if head.len < 52 {
 		return error('instancer: head table is too short for indexToLocFormat')
 	}
-	long_loca := head[50] == 1
+	long_loca := (u16(head[50]) << 8) | u16(head[51]) == 1
 	glyf := sfnt.table_data(tag_glyf)
 	loca := sfnt.table_data(tag_loca)
 	gvar := sfnt.table_data(tag_gvar)
@@ -454,7 +454,7 @@ pub fn instantiate_partial(font_bytes []u8, axis_limits []AxisLimit) ![]u8 {
 	if head.len < 52 {
 		return error('instancer: head table is too short for indexToLocFormat')
 	}
-	long_loca := head[50] == 1
+	long_loca := (u16(head[50]) << 8) | u16(head[51]) == 1
 	glyf := sfnt.table_data(tag_glyf)
 	loca := sfnt.table_data(tag_loca)
 	gvar := sfnt.table_data(tag_gvar)

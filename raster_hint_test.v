@@ -164,14 +164,15 @@ fn test_hint_none_answers_unhinted() {
 }
 
 fn test_hint_bytecode_refused() {
-	// The interpreter is refused with its reason, not absent: Amiri carries
-	// a hint program and is still refused, because carrying one is surveyed
-	// and needing one is the trigger no corpus font has tripped.
+	// interpret_bytecode is the legacy refusal: it takes no Face, so it cannot
+	// run a program. The real VM is opt-in on Face (hint_bytecode mode /
+	// Face.bytecode_hinted_rasterize). Amiri carries fpgm/prep and the VM
+	// actually runs there; this stub still names bytecode and points there.
 	f := load_corpus_font('Amiri-Regular.ttf') or { return }
 	assert font.font_has_hint_bytecode(f.face), 'Amiri carries fpgm/prep'
 	font.interpret_bytecode(dal_gid(f), 32.0) or {
 		assert err.msg().contains('bytecode'), 'the refusal must name bytecode: ${err.msg()}'
-		assert err.msg().contains('corpus'), 'the refusal must name the trigger: ${err.msg()}'
+		assert err.msg().contains('hint_bytecode'), 'the refusal must point to the opt-in mode: ${err.msg()}'
 		return
 	}
 	assert false, 'interpret_bytecode must error'

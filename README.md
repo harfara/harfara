@@ -801,6 +801,8 @@ font/cursive.v    GPOS cursive attachment application (entry onto exit anchor), 
 font/fea_contextpos.v FEA contextual `pos A' lookup L1 B;` → ChainContextPos format 3 with nested lookup
 font/graphite.v    Graphite table reader (Silf/Glat/Gloc/Feat/Sill, LZ4 blocks) with bounds guards
 font/graphite_shape.v narrow Graphite substitution/attachment pass; unsupported passes refuse with reasons
+font/cff2var.v    single-axis CFF2 VarStore → embedded gvar tuples + variable sfnt rebuild
+font/bytecode.v   TrueType 26.6 interpreter (opt-in HintMode.hint_bytecode); x/advance reference-exact, y gap recorded
 subset/cid.v      CID-keyed CFF1 read, subset rebuild and directory merge (synthetic carrier, fontTools pins)
 font/textfont.v   text round-trip: sfnt container as canonical text and back, byte-identical
 font/textfont_parsed.v   14.1b parsed overlays: head/hhea/maxp/hmtx/OS/2/post/name/cmap (wave 1) and fvar/avar/gasp (wave 2) as begin/end blocks, fail-closed on rebuild mismatch

@@ -617,6 +617,19 @@ replace/add patches (flags 1/2) are applied; removal, brotli/delta patches,
 glyph-keyed patches, compatibility ids, `IFTX` and format 2+ mapping tables
 refuse with reasons.
 
+### Bytecode and CFF2 variable conversion
+
+`HintMode.hint_bytecode` is opt-in: `Face.bytecode_hinted_rasterize(gid, em_px,
+sub_x, sub_y, opt)` and `bytecode_hinted_box` run the 26.6 VM over
+`fpgm → prep → glyph`. `default_bytecode_options()` is the normal case;
+`disabled_bytecode_options()` is the neutered control. X coordinates and
+advances are reference-exact on the pinned carrier faces; a twilight-zone
+CVT/MIAP gap leaves y unmatched, and unsupported opcodes refuse with the
+opcode, range and byte offset. MINPS/MAXPS are execution-window options
+because neither reference assigns them opcodes. `font.cff2_to_gvar(bytes)`
+converts a single-axis CFF2 VarStore into a variable sfnt with embedded gvar
+tuples; multi-axis stores refuse with the reason.
+
 ### Graphite
 
 `import harfara.font`

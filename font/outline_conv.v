@@ -38,8 +38,7 @@
 //   CID-keyed CFF — the readers refuse it because the CharStrings INDEX is not
 //   GID-indexed, so there is no glyph order to preserve here;
 //   seac-accented endchar — deprecated and refused by the readers;
-//   variable CFF2 instances — the default outline is the only one this writer
-//   can carry without a VarStore/gvar pair.
+| CFF2 VarStore conversion: single-axis only; multi-axis is refused. `font/cff2var.v` now converts single-axis stores to gvar; the default-instance writer below stays as it is |
 //   On the CFF side the charset carries SIDs 1..390 for the standard strings
 //   and clamps larger gids to 390: the String INDEX is empty by design, so no
 //   custom name is available, and glyph names affect neither outline nor raster.

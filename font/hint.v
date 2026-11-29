@@ -52,14 +52,17 @@ const hint_bytecode_tables = ['fpgm', 'prep', 'cvt ']
 pub enum HintMode {
 	hint_none
 	hint_grid
+	// hint_bytecode runs the TrueType interpreter when the face carries a
+	// program. It is opt-in: x and advances are reference-exact, y is not
+	// (a twilight-zone CVT/MIAP gap remains, recorded in font/bytecode.v).
+	hint_bytecode
 }
 
-// bytecode_hint_reason is why the full TrueType bytecode interpreter is not
-// here. A grid-fit autohinter covers the corpus inside the tolerance above;
-// the interpreter lands only when a committed font needs it, measured first,
-// not assumed.
+// bytecode_hint_reason describes the opt-in interpreter in hint_bytecode
+// mode; the default grid-fit autohinter covers the corpus inside the
+// tolerance above. The interpreter lands where a program exists and runs it.
 pub fn bytecode_hint_reason() string {
-	return 'hint: the TrueType bytecode interpreter is refused (grid-fit autohint covers the corpus); it lands only when a corpus font needs it'
+	return 'hint: hint_bytecode runs the TrueType VM when the face carries fpgm/prep/glyph programs; x and advances are reference-exact, y is not'
 }
 
 // interpret_bytecode refuses to run a font's hint program. It always errors,
@@ -201,6 +204,11 @@ pub fn (f &Face) hinted_box(gid u16, em_px f64) raster.GlyphBitmap {
 // a caller that never opts in keeps the buffer it always got.
 pub fn (f &Face) hinted_rasterize(gid u16, em_px f64, sub_x i32, sub_y i32, mode HintMode) raster.GlyphBitmap {
 	plain := f.rasterize_glyph(gid, em_px, sub_x, sub_y)
+	if mode == .hint_bytecode {
+		return f.bytecode_hinted_rasterize(gid, em_px, sub_x, sub_y, default_bytecode_options()) or {
+			plain
+		}
+	}
 	if mode != .hint_grid {
 		return plain
 	}
