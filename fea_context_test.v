@@ -301,7 +301,7 @@ fn test_fec_refusals() {
 	fec_refusal("lookup L1 { sub A by D; } L1; feature calt { sub A' lookup L1 B'; } calt;", 'multiple marked glyphs')
 	fec_refusal("lookup L1 { sub A by D; sub A' lookup L1 B; } L1; feature calt { lookup L1; } calt;", 'mixed contextual')
 	fec_refusal("lookup L1 { sub A by D; } L1; feature calt { sub A' lookup L1 B; sub A by D; } calt;", 'mixed contextual')
-	fec_refusal('feature calt { pos A B 10; } calt;', 'unsupported pos rule form')
+	fec_refusal('feature calt { pos A B C 10; } calt;', 'unsupported pos rule form')
 	fec_refusal("lookup L1 { sub A by D; } L1; feature calt { sub A' lookup L1 B; } calt;\nfeature kern { pos A 10; } kern;", 'mixed GSUB/GPOS')
 }
 

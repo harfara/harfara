@@ -27,14 +27,18 @@ module font
 // emitted as GPOS type 1 SinglePos format 1: one value record over a sorted
 // coverage, with valueFormat naming only the nonzero fields. A plain integer
 // writes xAdvance (valueFormat 0x4); the angle-bracket form needs all four
-// slots, in xPlacement/yPlacement/xAdvance/yAdvance bit order. Anything else
-// — a pair or contextual `pos`, a two-slot angle record, a `from` form, an
-// `ignore` rule, a class operand in a ligature or context, more than one glyph
-// on a ligature's right, a missing mark, or several marks/context glyphs — is
+// slots, in xPlacement/yPlacement/xAdvance/yAdvance bit order. Since 14.3f a
+// `pos <glyphA> <glyphB> <n>;` rule is emitted as GPOS type 2 PairPos format 1:
+// sorted first-glyph coverage, one PairSet per coverage index whose records
+// are sorted by second glyph and written interleaved as (secondGlyph, Value1,
+// Value2), with valueFormat2 zero. Anything else — a contextual `pos`, a
+// two-slot angle record, a `from` form, an `ignore` rule, a class operand in
+// a pos, ligature or context, a third glyph operand, more than one glyph on a
+// ligature's right, a missing mark, or several marks/context glyphs — is
 // refused rather than dropped, so a caller cannot mistake a scaffolding-only
 // font for one that carries rules. A lookup holds one rule type: mixing
-// single, ligature and contextual rules in it is refused instead of inventing
-// a second subtable of a different type. A `sub` and a `pos` rule in one source
+// single, pair, ligature and contextual rules in it is refused instead of
+// inventing a second subtable of a different type. A `sub` and a `pos` rule in one source
 // are refused as mixed kinds before that, because the two tables need different
 // lookup types.
 //
@@ -52,8 +56,8 @@ module font
 //
 // Both tables are emitted for every compilable source. Since 14.3e a source
 // with `pos` rules puts SinglePos subtables in GPOS and mirrors that lookup
-// count with GSUB no-ops; a source with `sub` rules does the reverse, as it did
-// in 14.3d. With no rules in the source there is nothing that says which table
+// count with GSUB no-ops; since 14.3f those subtables may be PairPos f1
+// instead. A source with `sub` rules does the reverse, as it did in 14.3d. With no rules in the source there is nothing that says which table
 // a block belongs to, so duplicating the scaffolding is more honest than
 // guessing from a feature tag.
 //
@@ -151,19 +155,28 @@ mut:
 // is_gpos selects the GPOS reading of the format-1 third field: valueFormat
 // instead of deltaGlyphID, followed by one ValueRecord before the coverage.
 struct FeaSubtable {
-	format       int
-	delta        i16
-	gids         []u16
-	subs         []u16
-	ligatures    []FeaLigSet
-	lookup_type  u16
-	chain        FeaChainRule
-	is_gpos      bool
-	value_format u16
+	format      int
+	delta       i16
+	gids        []u16
+	subs        []u16
+	ligatures   []FeaLigSet
+	lookup_type u16
+	chain       FeaChainRule
+	is_gpos     bool
+	// is_pair selects PairPos f1 on the GPOS half. gids still holds the sorted
+	// first-glyph coverage, so coverage-index i owns pair_sets[i].
+	is_pair bool
+	// value_format2 is always zero here: a pair adjustment moves the first
+	// glyph, and the second glyph's ValueRecord is absent.
+	value_format2 u16
+	value_format  u16
 	// values is xPlacement, yPlacement, xAdvance, yAdvance in value-format bit
 	// order. Only the fields named by value_format are written, so a field that
 	// is zero and absent stays absent rather than growing the record.
 	values [4]i16
+	// pair_rules are the records of a PairPos f1 subtable, grouped by first
+	// glyph and then sorted by second glyph at write time.
+	pair_rules []FeaPairRule
 }
 
 // FeaParser walks a token stream and collects the declarations in source
@@ -824,6 +837,9 @@ fn fea_check_kind(kinds map[int]string, idx int, want string) ! {
 	if kinds[idx] == 'chain' || want == 'chain' {
 		return error('fea: mixed contextual and other rules in one lookup')
 	}
+	if (kinds[idx] == 'position' || kinds[idx] == 'pair') && (want == 'position' || want == 'pair') {
+		return error('fea: mixed single and pair positioning rules in one lookup')
+	}
 	return error('fea: mixed single and ligature rules in one lookup')
 }
 
@@ -967,6 +983,36 @@ mut:
 	values [4]i16
 }
 
+// FeaPairRule is one `pos <first> <second> <n>;` rule. The two glyphs name a
+// pair rather than a coverage: the first is the glyph that moves, the second
+// identifies which PairSet record carries the adjustment. The
+// value-format bits describe the record the same way they do for SinglePos.
+struct FeaPairRule {
+	first u16
+mut:
+	second u16
+	vf     u16
+	values [4]i16
+}
+
+// FeaPosItem is the parsed form of either kind of `pos` rule this slice
+// accepts. Keeping both shapes in one return value lets the caller refuse a
+// lookup that mixes them before any subtable is written.
+struct FeaPosItem {
+mut:
+	is_pair bool
+	single  FeaPosRule
+	pair    FeaPairRule
+}
+
+// FeaValueRecord is the four value slots of an angle-bracket record together
+// with the bits that name the nonzero ones.
+struct FeaValueRecord {
+mut:
+	vf     u16
+	values [4]i16
+}
+
 // fea_pos_number parses one already-validated decimal before it is narrowed.
 // i16 conversion wraps silently on this compiler, so the range is checked
 // first and an oversized value is refused instead of becoming a different
@@ -979,44 +1025,105 @@ fn fea_pos_number(tok string) !i16 {
 	return i16(n)
 }
 
-// fea_pos_record reads one `pos` rule after tokenization. The plain form is
-// exactly `pos <glyph> <n>;` and writes xAdvance; the angle form needs all four
-// slots, which feaLib also requires (`pos A <10 20>;` is a syntax error there).
-// A second operand or a trailing context is a pair/contextual form this slice
-// does not write, so it is refused rather than quietly shortened.
-fn fea_pos_record(p &FeaParser, toks []string) !FeaPosRule {
-	if toks.len < 3 {
-		return error('fea: unsupported pos rule form')
+// fea_pos_glyph resolves one glyph operand of a `pos` rule. A class operand,
+// whether written as `[A B]` or `@K`, would need PairPos format 2; this slice
+// writes format 1 only, so it is refused with that reason instead of being
+// shortened to its first glyph.
+fn fea_pos_glyph(p &FeaParser, tok string) !u16 {
+	if tok.starts_with('@') || tok == '[' {
+		return error('fea: class operands in pos rules are not supported')
 	}
-	if toks[1] !in p.glyphs {
-		return error('fea: unknown glyph name "${toks[1]}" in rule')
+	if tok !in p.glyphs {
+		return error('fea: unknown glyph name "${tok}" in rule')
 	}
-	mut rule := FeaPosRule{
-		gid: p.glyphs[toks[1]]
-	}
-	if toks[2] != '<' {
-		if toks.len != 3 || !fea_is_number(toks[2]) {
-			return error('fea: unsupported pos rule form')
-		}
-		rule.values[2] = fea_pos_number(toks[2])!
-		rule.vf = 0x0004
-		return rule
-	}
-	if toks.len != 8 || toks[7] != '>' {
-		return error('fea: value record needs four slots in pos rule')
-	}
+	return p.glyphs[tok]
+}
+
+// fea_pos_record_values reads the four slots of an angle-bracket record.
+// feaLib requires all four (`pos A <10 20>;` is a syntax error there), so a
+// short record is refused rather than padded with zeros.
+fn fea_pos_record_values(toks []string, at int) !FeaValueRecord {
+	mut rec := FeaValueRecord{}
 	for i in 0 .. 4 {
-		tok := toks[3 + i]
+		tok := toks[at + i]
 		if !fea_is_number(tok) {
 			return error('fea: value record needs four slots in pos rule')
 		}
 		value := fea_pos_number(tok)!
-		rule.values[i] = value
+		rec.values[i] = value
 		if value != 0 {
-			rule.vf |= u16(1 << i)
+			rec.vf |= u16(1 << i)
 		}
 	}
-	return rule
+	return rec
+}
+
+// fea_pos_record reads one `pos` rule after tokenization. Three forms are
+// accepted: `pos <glyph> <n>;`, `pos <glyph> <x> <y> <ax> <ay>;` and the
+// two-glyph `pos <first> <second> <n>;` (or the same with a four-slot value
+// record). A trailing context, a third operand, a `from` form or a marked
+// glyph is refused rather than quietly shortened.
+fn fea_pos_record(p &FeaParser, toks []string) !FeaPosItem {
+	if toks.len < 3 {
+		return error('fea: unsupported pos rule form')
+	}
+	first := fea_pos_glyph(p, toks[1])!
+	if toks[2] == '<' {
+		if toks.len != 8 || toks[7] != '>' {
+			return error('fea: value record needs four slots in pos rule')
+		}
+		rec := fea_pos_record_values(toks, 3)!
+		return FeaPosItem{
+			single: FeaPosRule{
+				gid:    first
+				vf:     rec.vf
+				values: rec.values
+			}
+		}
+	}
+	if fea_is_number(toks[2]) {
+		if toks.len != 3 {
+			return error('fea: unsupported pos rule form')
+		}
+		mut values := [4]i16{}
+		values[2] = fea_pos_number(toks[2])!
+		return FeaPosItem{
+			single: FeaPosRule{
+				gid:    first
+				vf:     u16(0x0004)
+				values: values
+			}
+		}
+	}
+	if fea_is_rule_word(toks[2]) || toks[2] == "'" || toks[2] == ']' {
+		return error('fea: unsupported pos rule form')
+	}
+	second := fea_pos_glyph(p, toks[2])!
+	mut pair := FeaPairRule{
+		first: first
+	}
+	pair.second = second
+	if toks.len == 4 && fea_is_number(toks[3]) {
+		pair.values[2] = fea_pos_number(toks[3])!
+		pair.vf = u16(0x0004)
+		return FeaPosItem{
+			is_pair: true
+			pair:    pair
+		}
+	}
+	if toks.len == 9 && toks[3] == '<' && toks[8] == '>' {
+		rec := fea_pos_record_values(toks, 4)!
+		pair.values = rec.values
+		pair.vf = rec.vf
+		return FeaPosItem{
+			is_pair: true
+			pair:    pair
+		}
+	}
+	if toks.len > 3 && toks[3] == '<' {
+		return error('fea: value record needs four slots in pos rule')
+	}
+	return error('fea: unsupported pos rule form')
 }
 
 // fea_make_pos_subtable turns one lookup's pos rules into SinglePos f1. f1
@@ -1054,6 +1161,66 @@ fn fea_make_pos_subtable(rules []FeaPosRule, glyph_count int) !FeaSubtable {
 		is_gpos:      true
 		value_format: vf
 		values:       values
+	}
+}
+
+// fea_make_pair_pos_subtable groups one lookup's pair rules into a PairPos f1
+// subtable. The first glyphs become a sorted coverage; each covered glyph owns
+// a PairSet whose records are sorted by second glyph so the layout is stable
+// whatever order the source wrote the rules in. One valueFormat1 belongs to
+// the whole subtable, so records that disagree about it are refused.
+fn fea_make_pair_pos_subtable(rules []FeaPairRule, glyph_count int) !FeaSubtable {
+	if rules.len == 0 {
+		return fea_noop_subtable()
+	}
+	vf := rules[0].vf
+	mut firsts := []u16{}
+	mut by_first := map[u16][]FeaPairRule{}
+	for rule in rules {
+		if int(rule.first) >= glyph_count || int(rule.second) >= glyph_count {
+			return error('fea: positioning glyph is outside the glyph order')
+		}
+		if rule.vf != vf {
+			return error('fea: conflicting pair positioning value formats in one lookup')
+		}
+		if rule.first !in by_first {
+			by_first[rule.first] = []FeaPairRule{}
+		}
+		mut group := by_first[rule.first]
+		group << rule
+		by_first[rule.first] = group
+		if rule.first !in firsts {
+			firsts << rule.first
+		}
+	}
+	firsts.sort()
+	mut pairs := []FeaPairRule{}
+	for first in firsts {
+		group := by_first[first].clone()
+		group.sort_with_compare(fn (a &FeaPairRule, b &FeaPairRule) int {
+			return int(a.second) - int(b.second)
+		})
+		for i, rule in group {
+			if i > 0 && rule.second == group[i - 1].second {
+				for k in 0 .. 4 {
+					if rule.values[k] != group[i - 1].values[k] {
+						return error('fea: conflicting pair positioning rules in one lookup')
+					}
+				}
+				continue
+			}
+			pairs << rule
+		}
+	}
+	return FeaSubtable{
+		format:        1
+		gids:          firsts
+		lookup_type:   gpos_lookup_pair
+		is_gpos:       true
+		is_pair:       true
+		value_format:  vf
+		value_format2: u16(0)
+		pair_rules:    pairs
 	}
 }
 
@@ -1118,6 +1285,8 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	mut feature_chains := map[int]FeaChainRule{}
 	mut lookup_pos := map[int][]FeaPosRule{}
 	mut feature_pos := map[int][]FeaPosRule{}
+	mut lookup_pair := map[int][]FeaPairRule{}
+	mut feature_pair := map[int][]FeaPairRule{}
 	mut lookup_kinds := map[int]string{}
 	mut feature_kinds := map[int]string{}
 	mut feature_refs := map[int][]u16{}
@@ -1191,17 +1360,26 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 				feature_refs[s.scope_index] << idx
 			}
 		} else if s.kind == 'pos' {
-			rule := fea_pos_record(&p, s.tokens)!
+			item := fea_pos_record(&p, s.tokens)!
+			want := if item.is_pair { 'pair' } else { 'position' }
 			if s.scope == 'lookup' {
 				idx := by_name[p.lookups[s.scope_index]]
-				fea_check_kind(lookup_kinds, idx, 'position')!
-				lookup_kinds[idx] = 'position'
-				lookup_pos[idx] << rule
+				fea_check_kind(lookup_kinds, idx, want)!
+				lookup_kinds[idx] = want
+				if item.is_pair {
+					lookup_pair[idx] << item.pair
+				} else {
+					lookup_pos[idx] << item.single
+				}
 			} else {
 				idx := s.scope_index
-				fea_check_kind(feature_kinds, idx, 'position')!
-				feature_kinds[idx] = 'position'
-				feature_pos[idx] << rule
+				fea_check_kind(feature_kinds, idx, want)!
+				feature_kinds[idx] = want
+				if item.is_pair {
+					feature_pair[idx] << item.pair
+				} else {
+					feature_pos[idx] << item.single
+				}
 			}
 		} else {
 			if s.tokens.len > 0 && s.tokens[0] == 'ignore' {
@@ -1264,12 +1442,20 @@ pub fn compile_fea(text string, glyph_order []string) !FeaResult {
 	mut gpos_feature_lookup := map[int][]u16{}
 	if pos_rules {
 		for i in 0 .. p.lookups.len {
-			gpos_tables << fea_make_pos_subtable(lookup_pos[i], glyph_order.len)!
+			if lookup_kinds[i] == 'pair' {
+				gpos_tables << fea_make_pair_pos_subtable(lookup_pair[i], glyph_order.len)!
+			} else {
+				gpos_tables << fea_make_pos_subtable(lookup_pos[i], glyph_order.len)!
+			}
 		}
 		for j in 0 .. p.features.len {
-			if feature_pos[j].len > 0 {
+			if feature_pos[j].len > 0 || feature_pair[j].len > 0 {
 				gpos_feature_lookup[j] << u16(gpos_tables.len)
-				gpos_tables << fea_make_pos_subtable(feature_pos[j], glyph_order.len)!
+				if feature_kinds[j] == 'pair' {
+					gpos_tables << fea_make_pair_pos_subtable(feature_pair[j], glyph_order.len)!
+				} else {
+					gpos_tables << fea_make_pos_subtable(feature_pos[j], glyph_order.len)!
+				}
 			}
 		}
 	} else {
@@ -1390,6 +1576,71 @@ fn fea_write_chain3(mut out []u8, at int, rule FeaChainRule) {
 	fea_write_chain_coverages(mut out, cov, rule.lookahead)
 }
 
+// fea_pair_records_for returns the records of one PairSet, already sorted by
+// second glyph. The coverage index names the first glyph; the records are
+// indexed by their place in that set's own array.
+fn fea_pair_records_for(sub FeaSubtable, first u16) []FeaPairRule {
+	mut out := []FeaPairRule{}
+	for rule in sub.pair_rules {
+		if rule.first == first {
+			out << rule
+		}
+	}
+	return out
+}
+
+// fea_pair_pos_size is the whole f1 subtable: a 10-byte header, one offset per
+// PairSet, each set's count and interleaved (secondGlyph, Value1, Value2)
+// records, then the format-1 coverage of first glyphs. valueFormat2 is zero,
+// so a record's second ValueRecord occupies no bytes at all.
+fn fea_pair_pos_size(sub FeaSubtable) int {
+	n := sub.gids.len
+	record_size := 2 + pair_value_size(sub.value_format)
+	mut total := 10 + 2 * n + 4 + 2 * n
+	for first in sub.gids {
+		total += 2 + fea_pair_records_for(sub, first).len * record_size
+	}
+	return total
+}
+
+// fea_write_pair_pos writes PairPos f1. PairSet offsets are from the subtable,
+// and the coverage sits after every set, so its offset is the running cursor
+// rather than a fixed stride. Records are interleaved, not two arrays: each
+// second glyph is immediately followed by its own ValueRecord.
+fn fea_write_pair_pos(mut out []u8, at int, sub FeaSubtable) {
+	n := sub.gids.len
+	vf := sub.value_format
+	cov_at := fea_pair_pos_size(sub) + at - (4 + 2 * n)
+	build_w16(mut out, at, 1) // PairPos format 1
+	build_w16(mut out, at + 2, u16(cov_at - at))
+	build_w16(mut out, at + 4, vf)
+	build_w16(mut out, at + 6, sub.value_format2)
+	build_w16(mut out, at + 8, u16(n))
+	mut set_at := at + 10 + 2 * n
+	for i, first in sub.gids {
+		build_w16(mut out, at + 10 + 2 * i, u16(set_at - at))
+		records := fea_pair_records_for(sub, first)
+		build_w16(mut out, set_at, u16(records.len))
+		mut p := set_at + 2
+		for rule in records {
+			build_w16(mut out, p, rule.second)
+			p += 2
+			for k, bit in [u16(0x0001), u16(0x0002), u16(0x0004), u16(0x0008)] {
+				if vf & bit != 0 {
+					build_w16(mut out, p, u16(u32(i32(rule.values[k])) & 0xffff))
+					p += 2
+				}
+			}
+		}
+		set_at = p
+	}
+	build_w16(mut out, cov_at, 1) // coverage format 1
+	build_w16(mut out, cov_at + 2, u16(n))
+	for k, gid in sub.gids {
+		build_w16(mut out, cov_at + 4 + 2 * k, gid)
+	}
+}
+
 // fea_build lays one layout table out in a fixed order: header, LookupList,
 // ScriptList, FeatureList, then the lookup/subtable bodies, then scripts and
 // their LangSys records, then features. With one script and one feature this
@@ -1426,6 +1677,10 @@ fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, fea
 					total_sub += 4 + 2 * rule.components.len
 				}
 			}
+			continue
+		}
+		if sub.is_pair {
+			total_sub += fea_pair_pos_size(sub)
 			continue
 		}
 		if sub.is_gpos {
@@ -1498,6 +1753,10 @@ fn fea_build(langs []FeaLangSystem, features []string, tables []FeaSubtable, fea
 		build_w16(mut out, lookup_at + 6, u16(at - lookup_at))
 		if sub.lookup_type == gsub_lookup_chain_context {
 			fea_write_chain3(mut out, at, sub.chain)
+			continue
+		}
+		if sub.is_pair {
+			fea_write_pair_pos(mut out, at, sub)
 			continue
 		}
 		if sub.lookup_type == gsub_lookup_ligature {

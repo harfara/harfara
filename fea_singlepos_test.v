@@ -271,8 +271,9 @@ fn test_fesp_refusals() {
 	fesp_refusal('feature kern { pos A 40000; } kern;', 'i16 range')
 	fesp_refusal('feature kern { pos A <-5 10 0 40000>; } kern;', 'i16 range')
 	fesp_refusal('feature kern { pos Z 30; } kern;', 'unknown glyph')
-	// PairPos and contextual positioning belong to later slices.
-	fesp_refusal('feature kern { pos A B 10; } kern;', 'unsupported pos rule form')
+	// Contextual positioning belongs to a later slice; the two-glyph pair form
+	// now has its own test, but a third glyph operand is still refused here.
+	fesp_refusal('feature kern { pos A B C 10; } kern;', 'unsupported pos rule form')
 	fesp_refusal('feature kern { pos A 10 20; } kern;', 'unsupported pos rule form')
 	fesp_refusal("lookup K { } K;\nfeature kern { pos A' lookup K B; } kern;\n", 'unsupported pos rule form')
 	// One f1 value over one coverage: disagreeing records cannot be folded

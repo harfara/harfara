@@ -267,7 +267,7 @@ fn test_feas_refusals() {
 	feas_refusal('feature liga { sub A by [ C D ]; } liga;', 'class vs single mismatch')
 	feas_refusal('feature liga { sub A by B; sub A by C; } liga;', 'conflicting substitutions')
 	feas_refusal('feature liga { sub A from [ B ]; } liga;', 'unsupported sub rule form')
-	feas_refusal('feature liga { pos A B 10; } liga;', 'unsupported pos rule form')
+	feas_refusal('feature liga { pos A B C 10; } liga;', 'unsupported pos rule form')
 	feas_refusal('feature liga { sub A by B; } liga;\nfeature kern { pos A 10; } kern;\n', 'mixed GSUB/GPOS')
 	feas_refusal('feature liga { lookup Missing; } liga;', 'unknown lookup')
 

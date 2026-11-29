@@ -391,12 +391,18 @@ xPlacement/yPlacement/xAdvance/yAdvance bit order) inside features and named
 lookups: coverage is sorted, one value record follows the valueFormat before
 the coverage, and a feature names its own pos lookup as it does for `sub`. A
 source with only `sub` rules keeps the GPOS no-op scaffold, and a pos-only
-source mirrors its lookups with a GSUB no-op scaffold. Pair and contextual
-`pos`, a two-slot angle record, a value outside signed 16 bits, and rules with
-disagreeing records in one lookup are refused, as are unknown glyph and lookup
-names, duplicate lookup names, unequal rule-list lengths, out-of-range deltas,
-mixed GSUB/GPOS rule kinds and malformed syntax. The caller feeds
-`result.gsub` / `result.gpos` to `Builder.set`.
+source mirrors its lookups with a GSUB no-op scaffold. 14.3f emits GPOS type 2
+PairPos format 1 for `pos <glyphA> <glyphB> <n>;` (and the four-slot angle
+form): the first glyphs form a sorted coverage, each coverage index owns a
+PairSet whose records are sorted by second glyph, and records are interleaved
+as (secondGlyph, Value1, Value2) with valueFormat2 zero. One lookup holds
+either SinglePos or PairPos rules, never both. Class operands (which feaLib
+writes as PairPos format 2), contextual `pos`, a two-slot angle record, a third
+glyph operand, a value outside signed 16 bits, and rules with disagreeing
+records in one lookup are refused, as are unknown glyph and lookup names,
+duplicate lookup names, unequal rule-list lengths, out-of-range deltas, mixed
+GSUB/GPOS rule kinds and malformed syntax. The caller feeds `result.gsub` /
+`result.gpos` to `Builder.set`.
 
 ### providers (optional, never linked by default)
 
