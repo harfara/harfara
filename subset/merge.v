@@ -79,11 +79,11 @@ fn merge_tag(data []u8, off int) string {
 	return out.bytestr()
 }
 
-// parse_MergeInput reads a plain sfnt's directory without relying on
+// parse_merge_input reads a plain sfnt's directory without relying on
 // parse_sfnt's map: the map would silently keep one record when a tag is
 // duplicated, and a duplicate is exactly the corruption this entry point must
 // refuse. Tables are copied out so the caller can mutate its input afterwards.
-fn parse_MergeInput(data []u8, label string) !MergeInput {
+fn parse_merge_input(data []u8, label string) !MergeInput {
 	if data.len < 12 {
 		return error('merge: ${label} is ${data.len} bytes, need at least 12 for an sfnt header')
 	}
@@ -220,8 +220,8 @@ fn merge_bytes_equal(x []u8, y []u8) bool {
 // The inputs are plain sfnt byte slices. TTC and WOFF containers are refused
 // with the reason rather than silently taking their first member.
 pub fn merge_fonts(a []u8, b []u8) ![]u8 {
-	fa := parse_MergeInput(a, 'a') or { return err }
-	fb := parse_MergeInput(b, 'b') or { return err }
+	fa := parse_merge_input(a, 'a') or { return err }
+	fb := parse_merge_input(b, 'b') or { return err }
 	check_outline_conflict(fa, fb) or { return err }
 	if fa.version != fb.version {
 		return error('merge: sfnt version mismatch (a=0x${fa.version:08x}, b=0x${fb.version:08x})')

@@ -253,7 +253,7 @@ pub fn designspace_write(ds Designspace) string {
 	}
 
 	if ds.sources.len > 0 {
-		mut sources := []OutNode{}
+		mut source_nodes := []OutNode{}
 		mut by_name := map[string]DsSource{}
 		for source in ds.sources {
 			by_name[source.name] = source
@@ -262,7 +262,7 @@ pub fn designspace_write(ds Designspace) string {
 		names.sort()
 		for name in names {
 			source := by_name[name]
-			sources << OutNode{
+			source_nodes << OutNode{
 				name:     'source'
 				attrs:    {
 					'filename': source.filename
@@ -271,7 +271,7 @@ pub fn designspace_write(ds Designspace) string {
 				children: [location_node(source.location)]
 			}
 		}
-		top << OutNode{ name: 'sources', children: sources }
+		top << OutNode{ name: 'sources', children: source_nodes }
 	}
 
 	if ds.instances.len > 0 {
