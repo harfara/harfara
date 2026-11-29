@@ -542,6 +542,15 @@ pruning only its v0 prefix would leave that graph naming records that no longer
 exist. Malformed COLR/CPAL is refused for the same reason. Faces with no color
 table subset exactly as before.
 
+CID-keyed CFF1 has its own entry points: `subset_cid_font(font, keep_cids)`,
+`subset_cid_with_keep(font, keep)` and `merge_cid_fonts(a, b)`. The rebuild
+keeps CIDs and GIDs numbered as in the source (fontTools derives charset and
+FDSelect lengths from CIDCount), rewrites CharStrings, charset and FDSelect,
+and carries FDArray Private offsets through. The carrier used for pins is
+generated at test time from a committed OFL name-keyed face — there is no
+independent committable OFL CID face in the corpus, so corpus coverage is not
+claimed. `subset_cff_font` stays the name-keyed entry point.
+
 ### validate
 
 `import harfara.validate`

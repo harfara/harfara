@@ -40,10 +40,10 @@ pub:
 // GPOS lookup types, from the OpenType specification.
 pub const gpos_lookup_single_position = 1
 pub const gpos_lookup_pair = 2
-// Cursive attachment. It is named here for the same reason every other kind is and is not applied: the
-// reader below parses the entry and exit anchors, and the two-pass attachment that would use them is not
-// written. Naming it means a report can say "this font has cursive positioning and this engine does not
-// use it" rather than leaving that to be inferred from a feature tag.
+// Cursive attachment. The reader parses the entry and exit anchors; the
+// application lives in font/cursive.v and is folded into the layout GPOS pass
+// by layout/kern.v. A corpus font with only vestigial one-sided anchors moves
+// nothing, so this is not a claim of corpus cursive shaping.
 pub const gpos_lookup_cursive = 3
 pub const gpos_lookup_mark_to_base = 4
 pub const gpos_lookup_mark_to_ligature = 5

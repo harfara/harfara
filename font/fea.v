@@ -31,8 +31,10 @@ module font
 // `pos <glyphA> <glyphB> <n>;` rule is emitted as GPOS type 2 PairPos format 1:
 // sorted first-glyph coverage, one PairSet per coverage index whose records
 // are sorted by second glyph and written interleaved as (secondGlyph, Value1,
-// Value2), with valueFormat2 zero. Anything else — a contextual `pos`, a
-// two-slot angle record, a `from` form, an `ignore` rule, a class operand in
+// Value2), with valueFormat2 zero. Contextual `pos A' lookup L1 B;` has its
+// own compiler in font/fea_contextpos.v (compile_fea_contextpos) because it
+// emits a ChainContextPos with a nested lookup; compile_fea still refuses it
+// so a caller cannot mistake a scaffold for one carrying rules.
 // a pos, ligature or context, a third glyph operand, more than one glyph on a
 // ligature's right, a missing mark, or several marks/context glyphs — is
 // refused rather than dropped, so a caller cannot mistake a scaffolding-only

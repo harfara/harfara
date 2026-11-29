@@ -92,7 +92,7 @@ pipeline follows fontmake/AFDKO.
 | 14.0 | 2026-11-24 | WOFF2 read via vendored pure-V brotli decoder; write refused, no encoder |
 | 14.1 | 2026-11-25/28/29 | 14.1a container + raw hex byte-symmetric; 14.1b overlays head/hhea/maxp/hmtx/OS/2/post/name/cmap then fvar/avar/gasp; fail-closed on rebuild disagreement |
 | 14.2 | 2026-11-29 | Builder core, head/maxp/hhea/hmtx/empty glyf-loca/cmap4/minimal name writers; a from-scratch font loads, maps and names itself |
-| 14.3 | 2026-11-29 | FEA subset → GSUB (single, ligature, chain-context) + GPOS (single, pair); integration pinned; 14.3g contextual `pos` deferred, no carrier |
+| 14.3 | 2026-11-29 | FEA subset → GSUB (single, ligature, chain-context) + GPOS (single, pair); integration pinned; 14.3g contextual `pos` via `compile_fea_contextpos`, pinned to feaLib/HB |
 | 14.4 | 2026-11-29 | fvar + minimal gvar writers, static and partial instancing, avar2 read |
 | 14.5 | 2026-11-29 | glyf → CFF1 and CFF/CFF2 → glyf (default instance), ink and fontTools pins |
 | 14.6 | 2026-11-29 | subset++ COLR v0 layer closure + record pruning; `subset.merge_fonts` directory union; CID/IFT blocked below |
@@ -109,13 +109,13 @@ pipeline follows fontmake/AFDKO.
 | AAT `morx` | blocked | No committable carrier: Apple faces unredistributable, no OFL `morx` face known, and a generated carrier would only prove reader against writer |
 | Graphite | blocked | Carrier committed (AwamiNastaliq) but no grengine-class reference in CI; HarfBuzz cannot shape Graphite |
 | Full TrueType bytecode interpreter | not started (scoped) | Carrier and hintref reference leg exist; the interpreter itself is a multi-slice VM (~3,000–4,900 lines). A toy opcode subset would not run the corpus `fpgm` library |
-| CID-keyed CFF subset/merge | blocked | No committable OFL CID face carrying `ROS`/`FDArray`/`FDSelect` |
+| CID-keyed CFF subset/merge | implemented, synthetic carrier | `subset/cid.v` reads ROS/FDArray/FDSelect, rebuilds CharStrings/charset/FDSelect and merges CID fonts; pinned by fontTools 4.66.1 decompilation of a carrier generated at test time from OFL SourceSans3. No independent committable OFL CID face exists, so corpus coverage is not claimed |
 | IFT | partial, interoperability unproven | `font/ift.v` reads/writes the `IFT ` header and an `IFTP` format-1 patch dictionary and applies replace/add patches through the builder; pins are synthetic only. No published spec text for `IFTP` was found (W3C IFT uses a different wire layout; fontTools `I_F_T_` is a stub), so byte parity with a second implementation is **not claimed** — the layout is documented in the file for audit. Brotli/delta patches, removal bits, glyph-keyed patches and format 2+ mapping tables still refuse |
 | Nanoemoji equivalence | blocked | Nanoemoji not installed, no reference oracle; the writer is pinned to fontTools instead |
 | Variable CFF2 → gvar/VarStore | deferred | No VarStore writer and no oracle; CFF2 conversion is default-instance only |
-| COLR v1 clip boxes | deferred | No corpus carrier and no second renderer to pin the clip semantics |
-| Cursive attachment wiring | blocked | The one corpus rule is vestigial (four one-sided anchors, no adjacent exit+entry pair) |
-| 14.3g GPOS contextual `pos …' …` | deferred | No corpus carrier; the engine's contextual kern path is already pinned |
+| COLR v1 clip boxes | landed | `font/color_clip.v` writes/parses the COLR ClipList (format 1) + ClipBox (FWORD edges, static and var) per OpenType 1.9.1 and fontTools 4.66.1, renders clipped via `render_colr_v1_clipped`; fontTools byte pins, break-fix |
+| Cursive attachment wiring | landed, synthetic carrier | `font/cursive.v` applies entry-onto-exit joins and layout/kern.v folds it into the GPOS pass; corpus rules stay vestigial so no corpus shaping changes, pins are fontTools/HB on a synthetic GPOS fixture |
+| 14.3g GPOS contextual `pos …' …` | landed | `compile_fea_contextpos` emits ChainContextPos format 3 with a nested lookup; fontTools/HB pins, one-rule edit and deletion; `compile_fea` keeps refusing it so the two compilers cannot be confused |
 | WOFF2 write | refused | No encoder in tree; the vendored brotli module is decoder-only |
 | Glyphs-format I/O | refused | Closed spec; UFO/designspace are the source formats |
 | Full authoring toolchain | out of scope | Narrow writers and a round-trip exist; fontmake/AFDKO-class authoring is not a goal |

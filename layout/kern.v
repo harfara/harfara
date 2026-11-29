@@ -65,6 +65,49 @@ fn apply_gpos_in_fonts(mut glyphs []shape.Glyph, em_px f64, script string, lang 
 	rtl bool) {
 	kern_pairs(mut glyphs, em_px, script, lang, rtl)
 	single_positions(mut glyphs, em_px, script, lang, features, false)
+	apply_cursive_in_fonts(mut glyphs, em_px, script, lang)
+}
+
+// apply_cursive_in_fonts folds GPOS cursive attachment into each same-font
+// stretch of the run, after pair kern and single positioning have settled the
+// advances. It sets x/y offsets that placement adds onto the pen position —
+// the same shape marks use. A font whose curs feature has no adjacent
+// entry/exit pair moves nothing, so corpus fonts with vestigial cursive rules
+// shape exactly as before; the pass exists for faces that do have joins.
+fn apply_cursive_in_fonts(mut glyphs []shape.Glyph, em_px f64, script string, lang string) {
+	mut start := 0
+	for at in 1 .. glyphs.len + 1 {
+		mut same_font := false
+		if at < glyphs.len {
+			if fa := glyphs[at].font {
+				if fb := glyphs[start].font {
+					same_font = fa == fb
+				}
+			}
+		}
+		if same_font {
+			continue
+		}
+		count := at - start
+		if count > 1 {
+			if f := glyphs[start].font {
+				if gpos := f.face.gpos {
+					scale := em_px / f.units_per_em()
+					mut cp := []font.CursiveGlyph{cap: count}
+					for i in start .. at {
+						cp << font.CursiveGlyph{ gid: glyphs[i].gid, x: glyphs[i].x, y: glyphs[i].y }
+					}
+					if font.apply_cursive(gpos, mut cp, script, lang, scale) > 0 {
+						for i in start .. at {
+							glyphs[i].x = cp[i - start].x
+							glyphs[i].y = cp[i - start].y
+						}
+					}
+				}
+			}
+		}
+		start = at
+	}
 }
 
 // apply_vertical_advances swaps each glyph's advance for its vertical one, so
