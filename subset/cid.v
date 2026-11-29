@@ -847,14 +847,14 @@ fn cid_build_sfnt(f &shape.Font, new_cff []u8) ![]u8 {
 // contract: each input's CFF table must parse as CID-keyed, and the two sfnt
 // versions must agree. Tables unique to an input are carried as-is; a shared
 // tag must carry identical bytes, with head's derived adjustment excluded by
-// parse_MergeInput. The output is assembled by font.Builder.
+// parse_merge_input. The output is assembled by font.Builder.
 //
 // It deliberately does not renumber CIDs or rewrite any table body: two CID
 // subsets with different CharStrings hold different CFF bytes, so they are a
 // conflict and are refused, not guessed between.
 pub fn merge_cid_fonts(a []u8, b []u8) ![]u8 {
-	fa := parse_MergeInput(a, 'a') or { return err }
-	fb := parse_MergeInput(b, 'b') or { return err }
+	fa := parse_merge_input(a, 'a') or { return err }
+	fb := parse_merge_input(b, 'b') or { return err }
 	check_outline_conflict(fa, fb) or { return err }
 	if fa.version != fb.version {
 		return error('cid merge: sfnt version mismatch (a=0x${fa.version:08x}, b=0x${fb.version:08x})')
