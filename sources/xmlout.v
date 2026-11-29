@@ -19,11 +19,11 @@ import strings
 pub const plist_doctype = '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
 
 pub struct OutNode {
-	pub mut:
-		name string
-		text string
-		attrs map[string]string
-		children []OutNode
+pub mut:
+	name     string
+	text     string
+	attrs    map[string]string
+	children []OutNode
 }
 
 fn element_children(node xml.XMLNode) []xml.XMLNode {

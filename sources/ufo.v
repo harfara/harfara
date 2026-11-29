@@ -20,57 +20,57 @@ import os
 pub struct UfoFontInfo {
 pub mut:
 	units_per_em int = 1000
-	ascender f64
-	descender f64
-	family_name string
-	style_name string
+	ascender     f64
+	descender    f64
+	family_name  string
+	style_name   string
 }
 
 pub struct UfoLayerRef {
-	pub mut:
-		name string
-		dir string
+pub mut:
+	name string
+	dir  string
 }
 
 pub struct UfoGlyphRef {
-	pub mut:
-		name string
-		file string
+pub mut:
+	name string
+	file string
 }
 
 pub struct UfoPoint {
 pub mut:
-	x f64
-	y f64
+	x          f64
+	y          f64
 	point_type string
-	name string
+	name       string
 	identifier string
-	mass f64
+	mass       f64
 }
 
 pub struct UfoContour {
-	pub mut:
-		points []UfoPoint
+pub mut:
+	points []UfoPoint
 }
 
 pub struct UfoGlyph {
-	pub mut:
-		name string
-		width f64
-		contours []UfoContour
+pub mut:
+	name     string
+	width    f64
+	contours []UfoContour
 }
 
 pub struct UfoLayer {
-	pub mut:
-		name string
-		dir string
-		glyphs []UfoGlyph
+pub mut:
+	name   string
+	dir    string
+	glyphs []UfoGlyph
 }
 
 pub struct UfoFont {
-	pub mut:
-		info UfoFontInfo
-		layers []UfoLayer
+pub mut:
+	info   UfoFontInfo
+	layers []UfoLayer
 }
 
 // ---- fontinfo.plist -------------------------------------------------------
@@ -109,11 +109,11 @@ pub fn ufo_read_fontinfo(text string) !UfoFontInfo {
 
 pub fn ufo_write_fontinfo(info UfoFontInfo) string {
 	return plist_document([
-		PlistOutEntry{ 'ascender', 'real', num_text(info.ascender) }
-		PlistOutEntry{ 'descender', 'real', num_text(info.descender) }
-		PlistOutEntry{ 'familyName', 'string', info.family_name }
-		PlistOutEntry{ 'styleName', 'string', info.style_name }
-		PlistOutEntry{ 'unitsPerEm', 'integer', info.units_per_em.str() }
+		PlistOutEntry{'ascender', 'real', num_text(info.ascender)}
+		PlistOutEntry{'descender', 'real', num_text(info.descender)}
+		PlistOutEntry{'familyName', 'string', info.family_name}
+		PlistOutEntry{'styleName', 'string', info.style_name}
+		PlistOutEntry{'unitsPerEm', 'integer', info.units_per_em.str()},
 	])
 }
 
@@ -131,7 +131,7 @@ pub fn ufo_read_layer_contents(text string) ![]UfoLayerRef {
 		}
 		name := item.items[0].string_value() or { return error('sources: layer name: ${err}') }
 		dir := item.items[1].string_value() or { return error('sources: layer directory: ${err}') }
-		refs << UfoLayerRef{ name, dir }
+		refs << UfoLayerRef{name, dir}
 	}
 	mut has_default := false
 	for ref in refs {
@@ -168,7 +168,7 @@ pub fn ufo_read_glyph_contents(text string) ![]UfoGlyphRef {
 		}
 		name := item.items[0].string_value() or { return error('sources: glyph name: ${err}') }
 		file := item.items[1].string_value() or { return error('sources: glyph file: ${err}') }
-		refs << UfoGlyphRef{ name, file }
+		refs << UfoGlyphRef{name, file}
 	}
 	return refs
 }
@@ -215,7 +215,7 @@ fn glif_contour(node xml.XMLNode) !UfoContour {
 		}
 		points << point
 	}
-	return UfoContour{ points }
+	return UfoContour{points}
 }
 
 fn glif_outline(node xml.XMLNode) ![]UfoContour {
@@ -268,13 +268,18 @@ pub fn ufo_read_glif(text string) !UfoGlyph {
 
 pub fn ufo_write_glif(glyph UfoGlyph) string {
 	mut root := OutNode{
-		name: 'glyph'
+		name:  'glyph'
 		attrs: {
 			'name':   glyph.name
 			'format': '2'
 		}
 	}
-	root.children << OutNode{ name: 'advance', attrs: { 'width': num_text(glyph.width) } }
+	root.children << OutNode{
+		name:  'advance'
+		attrs: {
+			'width': num_text(glyph.width)
+		}
+	}
 	if glyph.contours.len > 0 {
 		mut outline := OutNode{ name: 'outline' }
 		for contour in glyph.contours {
@@ -336,8 +341,8 @@ pub fn ufo_read(path string) !UfoFont {
 pub fn ufo_write(font UfoFont, path string) ! {
 	os.mkdir_all(path) or { return error('sources: cannot create UFO directory ${path}: ${err}') }
 	os.write_file(os.join_path(path, 'metainfo.plist'), plist_document([
-		PlistOutEntry{ 'creator', 'string', 'org.harfara.HarfAra' }
-		PlistOutEntry{ 'formatVersion', 'integer', '3' }
+		PlistOutEntry{'creator', 'string', 'org.harfara.HarfAra'}
+		PlistOutEntry{'formatVersion', 'integer', '3'},
 	])) or { return error('sources: cannot write metainfo.plist: ${err}') }
 	os.write_file(os.join_path(path, 'fontinfo.plist'), ufo_write_fontinfo(font.info)) or { return error('sources: cannot write fontinfo.plist: ${err}') }
 
@@ -350,7 +355,7 @@ pub fn ufo_write(font UfoFont, path string) ! {
 	mut layer_refs := []UfoLayerRef{}
 	for name in layer_names {
 		layer := by_layer[name]
-		layer_refs << UfoLayerRef{ layer.name, layer.dir }
+		layer_refs << UfoLayerRef{layer.name, layer.dir}
 		layer_dir := os.join_path(path, layer.dir)
 		os.mkdir_all(layer_dir) or { return error('sources: cannot create layer directory ${layer_dir}: ${err}') }
 
@@ -364,7 +369,7 @@ pub fn ufo_write(font UfoFont, path string) ! {
 		for glyph_name in glyph_names {
 			glyph := by_glyph[glyph_name]
 			file := '${glyph_name}.glif'
-			glyph_refs << UfoGlyphRef{ glyph_name, file }
+			glyph_refs << UfoGlyphRef{glyph_name, file}
 			os.write_file(os.join_path(layer_dir, file), ufo_write_glif(glyph)) or { return error('sources: cannot write ${file}: ${err}') }
 		}
 		os.write_file(os.join_path(layer_dir, 'contents.plist'), ufo_write_glyph_contents(glyph_refs)) or { return error('sources: cannot write contents.plist: ${err}') }

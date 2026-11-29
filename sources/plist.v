@@ -9,20 +9,20 @@ import encoding.xml
 import strings
 
 struct PlistValue {
-	kind string
-	text string
+	kind  string
+	text  string
 	pairs []PlistPair
 	items []PlistValue
 }
 
 struct PlistPair {
-	key string
+	key   string
 	value PlistValue
 }
 
 pub struct PlistOutEntry {
-	key string
-	tag string
+	key  string
+	tag  string
 	text string
 }
 
@@ -136,7 +136,12 @@ pub fn plist_document(entries []PlistOutEntry) string {
 		children << scalar_node('key', key)
 		children << scalar_node(entry.tag, entry.text)
 	}
-	mut root := OutNode{ name: 'plist', attrs: { 'version': '1.0' } }
+	mut root := OutNode{
+		name:  'plist'
+		attrs: {
+			'version': '1.0'
+		}
+	}
 	root.children << OutNode{ name: 'dict', children: children }
 	return xml_text(root, plist_doctype)
 }
@@ -158,7 +163,12 @@ pub fn plist_pairs_document(pairs [][2]string) string {
 		item.children << scalar_node('string', by_name[name])
 		items << item
 	}
-	mut root := OutNode{ name: 'plist', attrs: { 'version': '1.0' } }
+	mut root := OutNode{
+		name:  'plist'
+		attrs: {
+			'version': '1.0'
+		}
+	}
 	root.children << OutNode{ name: 'array', children: items }
 	return xml_text(root, plist_doctype)
 }

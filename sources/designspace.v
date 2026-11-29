@@ -12,53 +12,53 @@ import encoding.xml
 import os
 
 pub struct AxisMap {
-	pub mut:
-		input f64
-		output f64
+pub mut:
+	input  f64
+	output f64
 }
 
 pub struct DsAxis {
 pub mut:
-	name string
-	tag string
+	name    string
+	tag     string
 	minimum f64
 	maximum f64
 	default f64
-	maps []AxisMap
+	maps    []AxisMap
 }
 
 pub struct DsDimension {
-	pub mut:
-		name string
-		xvalue f64
+pub mut:
+	name   string
+	xvalue f64
 }
 
 pub struct DsLocation {
-	pub mut:
-		dimensions []DsDimension
+pub mut:
+	dimensions []DsDimension
 }
 
 pub struct DsSource {
-	pub mut:
-		filename string
-		name string
-		location DsLocation
+pub mut:
+	filename string
+	name     string
+	location DsLocation
 }
 
 pub struct DsInstance {
-	pub mut:
-		name string
-		family_name string
-		style_name string
-		location DsLocation
+pub mut:
+	name        string
+	family_name string
+	style_name  string
+	location    DsLocation
 }
 
 pub struct Designspace {
-	pub mut:
-		format string
-		axes []DsAxis
-		sources []DsSource
-		instances []DsInstance
+pub mut:
+	format    string
+	axes      []DsAxis
+	sources   []DsSource
+	instances []DsInstance
 }
 
 // ---- parsing --------------------------------------------------------------
@@ -83,7 +83,7 @@ fn read_axis(node xml.XMLNode) !DsAxis {
 		}
 		input := attr_number(child.attributes, 'input', 'map') or { return error('sources: map ${err}') }
 		output := attr_number(child.attributes, 'output', 'map') or { return error('sources: map ${err}') }
-		axis.maps << AxisMap{ input, output }
+		axis.maps << AxisMap{input, output}
 	}
 	return axis
 }
@@ -99,7 +99,7 @@ fn read_location(node xml.XMLNode) !DsLocation {
 		}
 		name := child.attributes['name'] or { return error('sources: dimension has no name') }
 		xvalue := attr_number(child.attributes, 'xvalue', 'dimension ${name}') or { return error('sources: dimension ${err}') }
-		location.dimensions << DsDimension{ name, xvalue }
+		location.dimensions << DsDimension{name, xvalue}
 	}
 	return location
 }
@@ -139,7 +139,7 @@ pub fn designspace_read(text string) !Designspace {
 					if locs.len != 1 || locs[0].name != 'location' {
 						return error('sources: source ${name} needs exactly one <location>')
 					}
-					ds.sources << DsSource{ filename, name, read_location(locs[0])! }
+					ds.sources << DsSource{filename, name, read_location(locs[0])!}
 				}
 			}
 			'instances' {
@@ -192,7 +192,7 @@ fn location_node(location DsLocation) OutNode {
 	names.sort()
 	for name in names {
 		dimensions << OutNode{
-			name: 'dimension'
+			name:  'dimension'
 			attrs: {
 				'name':   name
 				'xvalue': num_text(by_name[name])
@@ -203,7 +203,12 @@ fn location_node(location DsLocation) OutNode {
 }
 
 pub fn designspace_write(ds Designspace) string {
-	mut root := OutNode{ name: 'designspace', attrs: { 'format': '5.0' } }
+	mut root := OutNode{
+		name:  'designspace'
+		attrs: {
+			'format': '5.0'
+		}
+	}
 	mut top := []OutNode{}
 
 	if ds.axes.len > 0 {
@@ -225,7 +230,7 @@ pub fn designspace_write(ds Designspace) string {
 			inputs.sort()
 			for input in inputs {
 				maps << OutNode{
-					name: 'map'
+					name:  'map'
 					attrs: {
 						'input':  input
 						'output': num_text(by_input[input])
@@ -233,8 +238,8 @@ pub fn designspace_write(ds Designspace) string {
 				}
 			}
 			axes << OutNode{
-				name: 'axis'
-				attrs: {
+				name:     'axis'
+				attrs:    {
 					'name':    axis.name
 					'tag':     axis.tag
 					'minimum': num_text(axis.minimum)
@@ -258,8 +263,8 @@ pub fn designspace_write(ds Designspace) string {
 		for name in names {
 			source := by_name[name]
 			sources << OutNode{
-				name: 'source'
-				attrs: {
+				name:     'source'
+				attrs:    {
 					'filename': source.filename
 					'name':     source.name
 				}
@@ -288,8 +293,8 @@ pub fn designspace_write(ds Designspace) string {
 				attrs['styleName'] = instance.style_name
 			}
 			instances << OutNode{
-				name: 'instance'
-				attrs: attrs
+				name:     'instance'
+				attrs:    attrs
 				children: [location_node(instance.location)]
 			}
 		}
