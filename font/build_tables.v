@@ -1,5 +1,7 @@
 module font
 
+import math
+
 // Fixed-size table writers: the 14.2b half of the in-memory builder, plus
 // the 14.2c metrics and empty-outline writers. Where 14.2a
 // (`font/builder.v`) assembles a font from caller-supplied table bytes,
@@ -32,7 +34,10 @@ module font
 // hmtx takes the per-glyph arrays and the empty glyf/loca pair takes the
 // glyph count, so both land here in 14.2c. 14.2d adds the first tables with
 // variable-size payloads: cmap format 4 from a sorted codepoint-to-glyph list,
-// and a minimal Windows-Unicode name table from a family and a style.
+// and a minimal Windows-Unicode name table from a family and a style. 14.4a
+// adds the variable-format table: fvar from axis and instance specs, with
+// caller-supplied name records for the named instances (build_name_minimal
+// alone only names IDs 1/2/4/6).
 
 // head_magic is the sfnt-specified magic number at head+12. The builder
 // writes it; Face.read_head refuses a head without it.
@@ -374,24 +379,62 @@ fn build_utf16be(s string) ![]u8 {
 	return out
 }
 
+// NameEntry is one caller-supplied extra record for build_name_with_extras:
+// a Windows Unicode English-US name ID and its string. IDs must be above 6
+// and strictly increasing, so the table stays sorted by name ID the way the
+// four minimal records are.
+pub struct NameEntry {
+pub:
+	id    u16
+	value string
+}
+
 // build_name_minimal writes a format 0 'name' table with four Windows Unicode
 // (platform 3, encoding 1, language 0x0409) records: family (1), style (2),
-// full name (4) and PostScript name (6). The full name is family plus style,
-// and the PostScript name is family and style with spaces removed, joined by a
-// hyphen; an empty style leaves the family alone. Records are already sorted
-// by (platform, encoding, language, name ID) because the ID rises while the
-// other keys stay fixed. Strings are packed contiguously from stringOffset in
-// record order, so there are no gaps for a textfont dump/load to disagree on.
+// full name (4) and PostScript name (6). It delegates to
+// build_name_with_extras with no extras, so it stays byte-for-byte what 14.2d
+// emitted.
 pub fn build_name_minimal(family string, style string) ![]u8 {
+	return build_name_with_extras(family, style, []NameEntry{})
+}
+
+// build_name_with_extras adds named-instance records to the minimal table.
+// A variable font's fvar instance records carry name IDs (subfamilyNameID and
+// an optional PostScriptNameID); those strings live here, not in fvar. The
+// caller passes one entry per ID it wants resolvable, so a build can name
+// exactly the instances it emitted. Every record is Windows Unicode
+// (3, 1, 0x0409), the entry `shape` prefers when resolving an instance name.
+//
+// The full name is family plus style, and the PostScript name is family and
+// style with spaces removed, joined by a hyphen; an empty style leaves the
+// family alone. Records are already sorted by (platform, encoding, language,
+// name ID) because the ID rises while the other keys stay fixed. Strings are
+// packed contiguously from stringOffset in record order, so there are no gaps
+// for a textfont dump/load to disagree on.
+pub fn build_name_with_extras(family string, style string, extras []NameEntry) ![]u8 {
 	if family.len == 0 {
 		return error('name: family is empty')
+	}
+	mut last_id := u16(6)
+	for extra in extras {
+		if extra.id <= last_id {
+			return error('name: extra ID ${extra.id} is not above ${last_id}; records must be sorted')
+		}
+		if extra.value.len == 0 {
+			return error('name: extra ID ${extra.id} has an empty value')
+		}
+		last_id = extra.id
 	}
 	full := if style.len == 0 { family } else { '${family} ${style}' }
 	ps_family := family.replace(' ', '')
 	ps_style := style.replace(' ', '')
 	postscript := if ps_style.len == 0 { ps_family } else { '${ps_family}-${ps_style}' }
-	names := [family, style, full, postscript]
-	ids := [u16(1), 2, 4, 6]
+	mut names := [family, style, full, postscript]
+	mut ids := [u16(1), 2, 4, 6]
+	for extra in extras {
+		names << extra.value
+		ids << extra.id
+	}
 	mut storage := []u8{}
 	mut offsets := []u16{cap: names.len}
 	mut lengths := []u16{cap: names.len}
@@ -427,6 +470,160 @@ pub fn build_name_minimal(family string, style string) ![]u8 {
 		out[string_off + i] = b
 	}
 	return out
+}
+
+// VariableAxisSpec is one fvar axis: a raw four-byte tag (trailing spaces
+// kept), the design-space minimum/default/maximum, the axis flags and the
+// name ID for the axis name. The reader uses only the tag and the three
+// ranges; the writer stores the flags and name ID verbatim so a font built
+// here can match a corpus table byte for byte.
+pub struct VariableAxisSpec {
+pub:
+	tag     string
+	minimum f64
+	deflt   f64
+	maximum f64
+	flags   u16
+	name_id u16
+}
+
+// InstanceSpec is one named point in the design space: the name ID the
+// `name` table resolves (see build_name_with_extras), the instance flags,
+// one coordinate per axis in axis order, and an optional PostScript name ID
+// (0 means the trailing field is absent). A nonzero PostScript ID on any
+// instance makes every record carry the field, the way a uniform
+// instanceSize requires.
+pub struct InstanceSpec {
+pub:
+	subfamily_name_id  u16
+	flags              u16
+	coords             []f64
+	postscript_name_id u16
+}
+
+// build_fvar writes one 'fvar' table: a 16-byte header, one 20-byte axis
+// record per axis at offset 16, then one instance record per instance. The
+// header stays at the two values the engine checks — axesArrayOffset 16 and
+// axisSize 20 — and reserved is 2, the corpus value. Design values are
+// rounded to exact 16.16 Fixed, so 300 becomes 0x012c0000 and reads back as
+// exactly 300.0, not 299.99999.
+//
+// Validation is strict where a silent repair would change the design space:
+// at least one axis, counts that fit u16, four printable tag bytes, finite
+// values inside the Fixed range, minimum <= default <= maximum, and one
+// coordinate per axis inside that axis's range. The instance records all
+// have one width, set by whether any PostScript name ID is present. Zero
+// instances is valid (a variable font with axes but no named points);
+// instanceSize is still written as the correct width for the axes.
+pub fn build_fvar(axes []VariableAxisSpec, instances []InstanceSpec) ![]u8 {
+	if axes.len == 0 {
+		return error('fvar: axisCount is 0, want at least one axis')
+	}
+	if axes.len > 0xffff {
+		return error('fvar: ${axes.len} axes do not fit the u16 axisCount')
+	}
+	if instances.len > 0xffff {
+		return error('fvar: ${instances.len} instances do not fit the u16 instanceCount')
+	}
+	mut fixed_axes := []i32{cap: axes.len * 3}
+	for i, axis in axes {
+		if axis.tag.len != 4 {
+			return error('fvar: axis ${i} tag is ${axis.tag.len} bytes, want 4')
+		}
+		for ch in axis.tag.bytes() {
+			if ch < 0x20 || ch > 0x7e {
+				return error('fvar: axis ${i} tag has a non-text byte')
+			}
+		}
+		lo := fvar_fixed(axis.minimum, 'axis ${i} minimum') or { return err }
+		def := fvar_fixed(axis.deflt, 'axis ${i} default') or { return err }
+		hi := fvar_fixed(axis.maximum, 'axis ${i} maximum') or { return err }
+		if lo > def || def > hi {
+			return error('fvar: axis ${i} violates minimum <= default <= maximum')
+		}
+		fixed_axes << lo
+		fixed_axes << def
+		fixed_axes << hi
+	}
+	mut fixed_coords := []i32{cap: instances.len * axes.len}
+	mut has_postscript := false
+	for i, inst in instances {
+		if inst.coords.len != axes.len {
+			return error('fvar: instance ${i} has ${inst.coords.len} coords, want ${axes.len}')
+		}
+		if inst.postscript_name_id != 0 {
+			has_postscript = true
+		}
+		for c, coord in inst.coords {
+			fv := fvar_fixed(coord, 'instance ${i} coord ${c}') or { return err }
+			if fv < fixed_axes[c * 3] || fv > fixed_axes[c * 3 + 2] {
+				return error('fvar: instance ${i} coord ${c} (${coord}) is outside its axis range')
+			}
+			fixed_coords << fv
+		}
+	}
+	instance_size := 4 + axes.len * 4 + if has_postscript { 2 } else { 0 }
+	mut out := []u8{len: 16 + axes.len * 20 + instances.len * instance_size}
+	build_w16(mut out, 0, 1) // majorVersion
+	build_w16(mut out, 2, 0) // minorVersion
+	build_w16(mut out, 4, 16) // axesArrayOffset
+	build_w16(mut out, 6, 2) // reserved
+	build_w16(mut out, 8, u16(axes.len))
+	build_w16(mut out, 10, 20) // axisSize: readers answer no axes unless this is 20
+	build_w16(mut out, 12, u16(instances.len))
+	build_w16(mut out, 14, u16(instance_size))
+	for i, axis in axes {
+		at := 16 + i * 20
+		tagb := axis.tag.bytes()
+		for k in 0 .. 4 {
+			out[at + k] = tagb[k]
+		}
+		build_wfixed(mut out, at + 4, fixed_axes[i * 3])
+		build_wfixed(mut out, at + 8, fixed_axes[i * 3 + 1])
+		build_wfixed(mut out, at + 12, fixed_axes[i * 3 + 2])
+		build_w16(mut out, at + 16, axis.flags)
+		build_w16(mut out, at + 18, axis.name_id)
+	}
+	base := 16 + axes.len * 20
+	for i, inst in instances {
+		at := base + i * instance_size
+		build_w16(mut out, at, inst.subfamily_name_id)
+		build_w16(mut out, at + 2, inst.flags)
+		for c in 0 .. axes.len {
+			build_wfixed(mut out, at + 4 + c * 4, fixed_coords[i * axes.len + c])
+		}
+		if has_postscript {
+			build_w16(mut out, at + 4 + axes.len * 4, inst.postscript_name_id)
+		}
+	}
+	return out
+}
+
+// fvar_fixed rounds a design value to an exact 16.16 Fixed. Refusing NaN,
+// infinities and values outside i32 keeps the writer from emitting a
+// truncated number that would read back as a different design coordinate.
+fn fvar_fixed(v f64, label string) !i32 {
+	if !math.is_finite(v) {
+		return error('fvar: ${label} is not finite')
+	}
+	scaled := math.round(v * 65536.0)
+	if scaled < -2147483648.0 || scaled > 2147483647.0 {
+		return error('fvar: ${label} ${v} does not fit a 16.16 Fixed')
+	}
+	return i32(scaled)
+}
+
+// build_wfixed stores v as a big-endian 16.16 Fixed. The i64 widening keeps a
+// negative coordinate's two's-complement bits explicit.
+fn build_wfixed(mut out []u8, off int, v i32) {
+	mut x := i64(v)
+	if x < 0 {
+		x += 0x100000000
+	}
+	out[off] = u8((x >> 24) & 0xff)
+	out[off + 1] = u8((x >> 16) & 0xff)
+	out[off + 2] = u8((x >> 8) & 0xff)
+	out[off + 3] = u8(x & 0xff)
 }
 
 // build_w16 stores v big-endian at off. The bounds are the caller's: every

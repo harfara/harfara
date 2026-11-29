@@ -359,8 +359,21 @@ segments, idDelta when gid-cp is constant over a contiguous run, glyphIdArray
 otherwise, 0xFFFF terminator; two encoding records (3,1) and (0,3) share one
 subtable) and `build_name_minimal(family, style) ![]u8` (format 0, four Windows
 Unicode English-US name IDs 1/2/4/6, UTF-16BE strings packed without gaps).
+14.4a adds `build_fvar(axes, instances) ![]u8` (`VariableAxisSpec{tag,
+minimum, deflt, maximum, flags, name_id}` and `InstanceSpec{subfamily_name_id,
+flags, coords, postscript_name_id}`): the 16-byte header with axesArrayOffset
+16, reserved 2 and axisSize forced to 20, one 20-byte axis record per axis
+with design values rounded to exact 16.16 Fixed, and one instance record per
+named point with an optional trailing PostScript name ID. Zero instances is
+valid; tags must be four printable bytes, ranges must satisfy
+minimum <= default <= maximum, and instance coordinates must be one per axis
+inside that range. `build_name_with_extras(family, style, extras) ![]u8`
+(`NameEntry{id, value}`) adds sorted Windows-Unicode records above ID 6 so
+fvar's instance names resolve through `Font.variable_instances`;
+`build_name_minimal` is the zero-extra form and stays byte-identical.
 Together with the earlier writers these build a font from parameters that
-loads through `shape.load_font_bytes`, maps codepoints and reports its family.
+loads through `shape.load_font_bytes`, maps codepoints, reports its family
+and exposes its axes and named instances.
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
 with `#` comments) compiled to GSUB and GPOS tables that `new_gsub` and
