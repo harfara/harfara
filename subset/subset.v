@@ -20,6 +20,9 @@ module subset
 //	             with a hole in it, so the outline is wrong rather than absent.
 //	ligatures    a ligature glyph stands for the letters it is made of, and a subset
 //	             that drops them carries a rule it can no longer fire.
+//	color       a COLR v0 base names the outline glyphs it paints. Dropping one
+//	             leaves the base with a hole in its layer list, so the color glyph
+//	             is wrong rather than absent; the records are pruned instead.
 //
 // The library call is subset_font: a seed of glyph ids in, a rebuilt font out.
 // The tool in tools/subset.v shapes the text for the seed, reports what was kept, and
@@ -33,7 +36,9 @@ module subset
 // It rebuilds glyf and loca. font/cff.v reads CFF charstrings for inspection
 // and verification, but a read is not a rebuild: a subset CFF table is still
 // unwritten, so a CFF font has no outlines this can rebuild and build_font
-// errors on a table set with no glyf.
+// errors on a table set with no glyf. CFF faces have their own entry points in
+// subset/cff.v and subset/cff2.v, which share this file's closure and sfnt
+// assembly (including the color-table treatment below).
 
 import harfara.font
 import harfara.shape
@@ -82,6 +87,11 @@ fn imin(a int, b int) int {
 	return b
 }
 
+fn put16(mut b []u8, v int) {
+	b << u8((v >> 8) & 0xff)
+	b << u8(v & 0xff)
+}
+
 fn put32(mut b []u8, v int) {
 	b << u8((v >> 24) & 0xff)
 	b << u8((v >> 16) & 0xff)
@@ -122,6 +132,7 @@ pub mut:
 	from_composites int
 	from_ligatures  int
 	from_math       int
+	from_color      int
 }
 
 // ---------------------------------------------------------------- the glyph set
@@ -200,6 +211,9 @@ pub fn subset_font(f &shape.Font, seed []u16) !Subset {
 	}
 	// .notdef is always kept, for the reason above.
 	keep[0] = true
+	// The color plan is parsed once. A COLR table that cannot be rewritten is
+	// refused here rather than carried verbatim with a dangling gid in it.
+	plan := color_plan(data, spans) or { return err }
 	mut closure := Closure{}
 	mut passes := 0
 	for {
@@ -207,6 +221,7 @@ pub fn subset_font(f &shape.Font, seed []u16) !Subset {
 		close_over_glyf(mut keep, data, glyf, loca, head, mut closure)
 		close_over_gsub(mut keep, data, gsub, mut closure)
 		close_over_math(mut keep, data, spans['MATH'] or { Span{} }, mut closure)
+		close_over_colr(mut keep, &plan, mut closure)
 		passes++
 		if count_true(keep) == a {
 			break
@@ -226,6 +241,167 @@ pub fn subset_font(f &shape.Font, seed []u16) !Subset {
 		keep:    keep
 		closure: closure
 	}
+}
+
+// subset_font_with_keep rebuilds the font around an explicit keep mask.
+//
+// This is the break-fix half of the color closure, mirroring subset_cff_with_keep:
+// subset_font computes the closure, and this rebuilds whatever mask it is handed,
+// including one with a COLR layer's outline dropped. A raster comparison then has
+// to fail, which is what proves the layer closure is load-bearing rather than a
+// counter that happens to be printed. .notdef is not forced here; the caller owns
+// the mask outright.
+pub fn subset_font_with_keep(f &shape.Font, keep []bool) !Subset {
+	if keep.len != f.num_glyphs() {
+		return error('subset: keep holds ${keep.len} flags for ${f.num_glyphs()} glyphs')
+	}
+	built := build_font(f, f.data(), keep) or { return err }
+	return Subset{
+		bytes:   built.bytes
+		sizes:   built.sizes
+		keep:    keep.clone()
+		closure: Closure{}
+	}
+}
+
+// ---------------------------------------------------------------- color tables
+
+// ColorPlan is the parsed color tables, computed once per subset.
+//
+// COLR v0 is the only form this rewrites. A v1 font keeps the same v0 arrays
+// ahead of a paint graph this reader does not parse; pruning those arrays while
+// carrying the graph verbatim would leave the graph naming records that no
+// longer exist, so the subset refuses with that reason rather than guessing.
+struct ColorPlan {
+mut:
+	has_colr bool
+	colr     font.Colr
+	has_cpal bool
+	cpal_raw []u8
+}
+
+// color_plan reads and validates the color tables a subset has to rewrite.
+//
+// No COLR means no color plan; the rebuild then copies the other tables exactly
+// as it did before color support existed. A malformed COLR or CPAL is refused:
+// a subset cannot prune records it cannot read, and carrying an unreadable
+// table through would keep whatever dangling gid it already holds.
+fn color_plan(d []u8, spans map[string]Span) !ColorPlan {
+	mut plan := ColorPlan{}
+	cs := spans['COLR'] or { return plan }
+	raw := d[cs.offset..imin(cs.offset + cs.length, d.len)]
+	colr := font.parse_colr(raw) or {
+		return error('subset: COLR does not parse, refusing to rewrite it: ${err.msg()}')
+	}
+	if colr.has_v1 {
+		return error('subset: COLR v1 is not subsettable here: the v1 paint graph is not parsed, refusing to rewrite the table')
+	}
+	plan.has_colr = true
+	plan.colr = colr
+	if 'CPAL' in spans {
+		cp := spans['CPAL']
+		cpal_raw := d[cp.offset..imin(cp.offset + cp.length, d.len)]
+		_ = font.parse_cpal(cpal_raw) or {
+			return error('subset: CPAL does not parse, refusing to rewrite it: ${err.msg()}')
+		}
+		plan.has_cpal = true
+		plan.cpal_raw = cpal_raw
+	}
+	return plan
+}
+
+// close_over_colr keeps every layer outline a kept base paints.
+//
+// Only bases the caller kept are followed. A base that was dropped has no
+// record in the rebuilt table, so its layers are free to go too; a layer that
+// was kept on its own stays, because it is an outline in its own right. The
+// pass joins the fixpoint rather than running after it: a layer may itself be
+// a base, and only an inner loop reaches that second level.
+fn close_over_colr(mut keep []bool, plan &ColorPlan, mut out Closure) {
+	if !plan.has_colr {
+		return
+	}
+	for base in plan.colr.bases {
+		bid := int(base.base_gid)
+		if bid >= keep.len || !keep[bid] {
+			continue
+		}
+		for layer in base.layers {
+			gid := int(layer.layer_gid)
+			if gid < keep.len && !keep[gid] {
+				keep[gid] = true
+				out.from_color++
+			}
+		}
+	}
+}
+
+// rebuild_colr writes a COLR v0 whose records name only kept gids.
+//
+// Base records stay in their original order and each keeps its layers in paint
+// order; only the windows move, so firstLayerIndex and numLayers are rewritten
+// against the compacted layer array. A base with no surviving layers is dropped
+// as well — a base record that paints nothing the subset kept would be a
+// dangling reference of its own. Palette indices are not touched: 0xFFFF still
+// means foreground, and every other index still names the same CPAL entry.
+fn rebuild_colr(plan &ColorPlan, keep []bool) []u8 {
+	mut bases := []font.ColrBase{cap: plan.colr.bases.len}
+	mut total := 0
+	for base in plan.colr.bases {
+		if int(base.base_gid) >= keep.len || !keep[base.base_gid] {
+			continue
+		}
+		mut layers := []font.ColrLayer{cap: base.layers.len}
+		for layer in base.layers {
+			gid := int(layer.layer_gid)
+			if gid < keep.len && keep[gid] {
+				layers << layer
+			}
+		}
+		if layers.len == 0 {
+			continue
+		}
+		bases << font.ColrBase{
+			base_gid: base.base_gid
+			layers:   layers
+		}
+		total += layers.len
+	}
+	mut out := []u8{cap: 14 + bases.len * 6 + total * 4}
+	put16(mut out, 0) // version 0
+	put16(mut out, bases.len)
+	put32(mut out, 14) // base records sit directly after the header
+	put32(mut out, 14 + bases.len * 6)
+	put16(mut out, total)
+	mut first := 0
+	for base in bases {
+		put16(mut out, base.base_gid)
+		put16(mut out, first)
+		put16(mut out, base.layers.len)
+		first += base.layers.len
+	}
+	for base in bases {
+		for layer in base.layers {
+			put16(mut out, layer.layer_gid)
+			put16(mut out, layer.palette_index)
+		}
+	}
+	return out
+}
+
+// rebuild_cpal answers the CPAL bytes installed beside a pruned COLR.
+//
+// The table is re-emitted here rather than taken as a raw span, but its bytes
+// are deliberately unchanged: CPAL is keyed by palette index, not by glyph, and
+// a COLR layer carries that index itself. Dropping layers therefore changes no
+// count and no offset, while pruning color records would break the surviving
+// layers' indices. The validation in color_plan is what makes the verbatim
+// copy safe to install.
+fn rebuild_cpal(plan &ColorPlan) []u8 {
+	if !plan.has_cpal {
+		return []u8{}
+	}
+	return plan.cpal_raw.clone()
 }
 
 // ---------------------------------------------------------------- the closure
@@ -511,12 +687,30 @@ fn build_font(f &shape.Font, d []u8, keep []bool) !Subset {
 	glyf := spans['glyf'] or { return error('no glyf table') }
 	loca := spans['loca'] or { return error('no loca table') }
 	head := spans['head'] or { return error('no head table') }
+	plan := color_plan(d, spans) or { return err }
 
 	new_glyf, new_loca := rebuild_outlines(f, d, glyf, loca, head, keep)
 
 	mut tables := []OutTable{cap: spans.len}
 	for tag, span in spans {
 		if tag == 'glyf' || tag == 'loca' {
+			continue
+		}
+		// The two color tables are the exception to the verbatim rule: COLR
+		// records name glyphs and must be pruned, and CPAL is re-emitted
+		// beside it with its color records intact.
+		if tag == 'COLR' {
+			tables << OutTable{
+				tag:   tag
+				bytes: rebuild_colr(&plan, keep)
+			}
+			continue
+		}
+		if tag == 'CPAL' {
+			tables << OutTable{
+				tag:   tag
+				bytes: rebuild_cpal(&plan)
+			}
 			continue
 		}
 		raw := d[span.offset..imin(span.offset + span.length, d.len)]

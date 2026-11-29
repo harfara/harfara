@@ -31,10 +31,10 @@ import harfara.shape
 // .notdef is always kept, for the same reason subset_font keeps it: a
 // character the font does not cover draws as it.
 //
-// The closure is GSUB plus MATH until neither changes anything, the same
-// fixpoint subset_font runs. There is no glyf pass here because a CFF face
-// has no glyf table: composites are Type 2 charstrings, not component
-// records, and their sharing runs through subrs the rebuild carries.
+// The closure is GSUB plus MATH plus COLR layers until neither changes
+// anything, the same fixpoint subset_font runs. There is no glyf pass here
+// because a CFF face has no glyf table: composites are Type 2 charstrings,
+// not component records, and their sharing runs through subrs the rebuild carries.
 pub fn subset_cff_font(f &shape.Font, seed []u16) !Subset {
 	if f.has_table('CFF2') || f.outlines() == 'CFF2' {
 		return subset_cff2_font(f, seed)
@@ -52,12 +52,14 @@ pub fn subset_cff_font(f &shape.Font, seed []u16) !Subset {
 		}
 	}
 	keep[0] = true
+	plan := color_plan(data, spans) or { return err }
 	mut closure := Closure{}
 	mut passes := 0
 	for {
 		a := count_true(keep)
 		close_over_gsub(mut keep, data, gsub, mut closure)
 		close_over_math(mut keep, data, spans['MATH'] or { Span{} }, mut closure)
+		close_over_colr(mut keep, &plan, mut closure)
 		passes++
 		if count_true(keep) == a {
 			break
@@ -116,20 +118,38 @@ fn cff_build_sfnt(f &shape.Font, d []u8, keep []bool) !Subset {
 	cspan := spans['CFF '] or { return error('cff subset: the font has no CFF table') }
 	ctable := d[cspan.offset..imin(cspan.offset + cspan.length, d.len)]
 	new_cff := cff_rebuild_table(ctable, keep) or { return err }
-	return assemble_sfnt_around(f, d, spans, 'CFF ', 'CFF ', new_cff)
+	return assemble_sfnt_around(f, d, spans, 'CFF ', 'CFF ', new_cff, keep)
 }
 
 // assemble_sfnt_around assembles the subset sfnt around one rebuilt table.
 //
-// Every table but the rebuilt one is copied byte for byte: ids are preserved,
-// so cmap, hmtx, GSUB, GPOS and GDEF still address the glyph they addressed.
-// The head checksum is zeroed for the sum and patched back at the end, the
-// way the glyf rebuild does it. The output is a plain OTTO font. The CFF and
-// CFF2 rebuilds share this; their tables differ, the assembly does not.
-fn assemble_sfnt_around(f &shape.Font, d []u8, spans map[string]Span, skip_tag string, new_tag string, new_bytes []u8) !Subset {
+// Every table but the rebuilt one is copied byte for byte, with one exception:
+// COLR is rewritten against the keep mask and CPAL is re-emitted beside it.
+// Ids are preserved, so cmap, hmtx, GSUB, GPOS and GDEF still address the glyph
+// they addressed. The head checksum is zeroed for the sum and patched back at
+// the end, the way the glyf rebuild does it. The output is a plain OTTO font.
+// The CFF and CFF2 rebuilds share this; their tables differ, the assembly does not.
+fn assemble_sfnt_around(f &shape.Font, d []u8, spans map[string]Span, skip_tag string, new_tag string, new_bytes []u8, keep []bool) !Subset {
+	plan := color_plan(d, spans) or { return err }
 	mut tables := []OutTable{cap: spans.len}
 	for tag, span in spans {
 		if tag == skip_tag {
+			continue
+		}
+		// Same color treatment as the glyf rebuild: COLR is rewritten against
+		// the keep mask, CPAL is re-emitted with its records intact.
+		if tag == 'COLR' {
+			tables << OutTable{
+				tag:   tag
+				bytes: rebuild_colr(&plan, keep)
+			}
+			continue
+		}
+		if tag == 'CPAL' {
+			tables << OutTable{
+				tag:   tag
+				bytes: rebuild_cpal(&plan)
+			}
 			continue
 		}
 		raw := d[span.offset..imin(span.offset + span.length, d.len)]
