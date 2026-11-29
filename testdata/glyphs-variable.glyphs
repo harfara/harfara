@@ -1,0 +1,173 @@
+{
+.appVersion = "3245";
+.formatVersion = 3;
+axes = (
+{
+name = Weight;
+tag = wght;
+}
+);
+familyName = "Harf Variable";
+fontMaster = (
+{
+axesValues = (
+400
+);
+id = m01;
+metricValues = (
+{
+over = 15;
+pos = 800;
+},
+{
+over = 15;
+pos = 700;
+},
+{
+over = 15;
+pos = 500;
+},
+{
+over = -15;
+},
+{
+over = -15;
+pos = -200;
+},
+{
+over = 0;
+}
+);
+name = Regular;
+},
+{
+axesValues = (
+900.5
+);
+id = m02;
+metricValues = (
+{
+over = 15;
+pos = 800;
+},
+{
+over = 15;
+pos = 700;
+},
+{
+over = 15;
+pos = 500;
+},
+{
+over = -15;
+},
+{
+over = -15;
+pos = -200;
+},
+{
+over = 0;
+}
+);
+name = Bold;
+}
+);
+glyphs = (
+{
+glyphname = a;
+kernLeft = a;
+kernRight = a;
+layers = (
+{
+layerId = m01;
+shapes = (
+{
+closed = 1;
+nodes = (
+(80,0,l),
+(140.5,0,o),
+(220,120,cs),
+(300,0,o),
+(440,0,l),
+(440,420,o),
+(260,500,qs)
+);
+}
+);
+width = 520;
+},
+{
+layerId = m02;
+shapes = (
+{
+closed = 1;
+nodes = (
+(80,0,l),
+(150,0,o),
+(230,120,cs),
+(310,0,o),
+(480,0,l),
+(480,420,o),
+(280,500,qs)
+);
+}
+);
+width = 570;
+}
+);
+unicode = 97;
+}
+);
+instances = (
+{
+axesValues = (
+400
+);
+name = Regular;
+},
+{
+axesValues = (
+900
+);
+isBold = 1;
+name = Bold;
+type = variable;
+weightClass = Bold;
+}
+);
+kerningLTR = {
+m01 = {
+a = {
+a = -15.25;
+};
+};
+m02 = {
+a = {
+a = -20;
+};
+};
+};
+metrics = (
+{
+type = ascender;
+},
+{
+type = "cap height";
+},
+{
+type = "x-height";
+},
+{
+type = baseline;
+},
+{
+type = descender;
+},
+{
+type = "italic angle";
+}
+);
+unitsPerEm = 1000;
+versionMajor = 2;
+versionMinor = 3;
+}
