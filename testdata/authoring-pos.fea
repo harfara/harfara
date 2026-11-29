@@ -1,0 +1,3 @@
+languagesystem DFLT dflt;
+lookup AuthorKern { pos A B -40; } AuthorKern;
+feature kern { lookup AuthorKern; } kern;
