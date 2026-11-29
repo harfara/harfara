@@ -1393,7 +1393,7 @@ owns the queue.
 | 14.1a | Container round-trip (raw tables) | landed 2026-11-25 (own canonical text format; directory order + offsets + search fields stored; checksums and head adjustment recomputed; 30-font corpus byte-symmetric and idempotent; TTC/WOFF refused; flip/drop break-fix control) |
 | 14.1b wave 1 | Parsed overlays: head, hhea, maxp, hmtx, OS/2, post, name, cmap | landed 2026-11-28 (fenced blocks in directory order; kebab-case decimal fields, Fixed as exact decimals, codepoints as `0x`, byte runs as lowercase hex; cmap segment/group-level with shared-subtable ids and per-selector format 14 tables; fail-closed on any rebuild/raw disagreement; unknown blocks error, missing blocks fall back to raw; 30-font corpus byte-symmetric with all 8 blocks; per-table flip/corrupt pins) |
 | 14.2 | In-memory font builder | landed 2026-11-29 (14.2a Builder core with sorted 4-aligned checksummed sfnt; 14.2b head/maxp/hhea writers pinned against fontTools; 14.2c hmtx + empty glyf/loca with tail-advance replay; 14.2d cmap format 4 + minimal Windows Unicode name writers — a font built from scratch loads through shape.Font, maps 'A' to a gid, reports its family, sums to 0xB1B0AFBA and re-dumps byte-symmetrically; unsorted/overlapping mappings refused) |
-| 14.3 | Feature compiler (FEA subset → GSUB/GPOS) | open (feaLib semantics pinned; starts from single/ligature/contextual) |
+| 14.3 | Feature compiler (FEA subset → GSUB/GPOS) | landed 2026-11-29 (14.3a scaffold; 14.3b SingleSubst f1/f2; 14.3c LigatureSubst f1; 14.3d ChainContextSubst f3; 14.3e SinglePos f1; 14.3f PairPos f1; 14.3h one-font integration with fontTools/HB pins, checksum + textfont symmetry, one-rule edit and rule deletion) |
 | 14.4a | Variable builder, static instance | open (fvar/gvar writer, interpolation; varLib-pinned) |
 | 14.4b | Full instancer (partial + avar2) | open (fonttools-instancer-pinned) |
 | 14.5 | Outline/format conversion (glyf↔CFF/CFF2) | open |
@@ -1403,6 +1403,8 @@ owns the queue.
 | 14.9 | Sources I/O (UFO, designspace) | open (Glyphs format stays out: closed spec) |
 | 14.10 | Validation/QA (fontbakery-equivalent) | open (extends fontcheck) |
 | 14.11 | Glyph editor surface in the gallery | open (decided 2026-11-24: the one interactive exception; text editors stay out) |
+
+14.3g (GPOS contextual `pos …' …`) is deferred: no corpus carrier needs it, and the engine's contextual kern path is already pinned by `gpos_ctxkern_test.v`.
 
 **Still open: triggered, not scheduled.** A slice lands when its trigger
 arrives, not before; each trigger below names exactly what would unblock

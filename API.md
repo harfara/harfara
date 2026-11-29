@@ -404,6 +404,14 @@ duplicate lookup names, unequal rule-list lengths, out-of-range deltas, mixed
 GSUB/GPOS rule kinds and malformed syntax. The caller feeds `result.gsub` /
 `result.gpos` to `Builder.set`.
 
+14.3h closes the row with an integration gate (`fea_integration_test.v`, reference constants in
+`tools/fearef.py`): a GSUB half (single, ligature and chain) and a GPOS half (SinglePos and PairPos)
+are compiled separately — one source mixing `sub` and `pos` is refused — and installed together in a
+scratch font built from the 14.2 writers. That font sums to 0xB1B0AFBA, round-trips byte-symmetrically
+through `textfont_dump` / `textfont_load`, and shapes all five rule kinds to fontTools 4.66.1 /
+HarfBuzz 0.56.2 pins at once. A one-rule byte edit moves only that rule's pinned rows; deleting the
+SinglePos rule leaves `kern` declared with the effect absent. GPOS contextual `pos` remains deferred.
+
 ### providers (optional, never linked by default)
 
 `import harfara.providers`
