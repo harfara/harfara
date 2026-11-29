@@ -34,10 +34,10 @@ import harfara.shape
 // .notdef is always kept, for the same reason subset_font keeps it: a
 // character the font does not cover draws as it.
 //
-// The closure is GSUB plus MATH until neither changes anything, the same
-// fixpoint subset_font and subset_cff_font run. There is no glyf pass here
-// because a CFF2 face has no glyf table: composites are Type 2 charstrings,
-// and their sharing runs through subrs the rebuild carries.
+// The closure is GSUB plus MATH plus COLR layers until neither changes
+// anything, the same fixpoint subset_font and subset_cff_font run. There is
+// no glyf pass here because a CFF2 face has no glyf table: composites are
+// Type 2 charstrings, and their sharing runs through subrs the rebuild carries.
 pub fn subset_cff2_font(f &shape.Font, seed []u16) !Subset {
 	if !f.has_table('CFF2') && f.outlines() != 'CFF2' {
 		return error('cff2 subset: the font has no CFF2 table')
@@ -55,12 +55,14 @@ pub fn subset_cff2_font(f &shape.Font, seed []u16) !Subset {
 		return error('cff2 subset: no glyphs in this CFF2 font to keep')
 	}
 	keep[0] = true
+	plan := color_plan(data, spans) or { return err }
 	mut closure := Closure{}
 	mut passes := 0
 	for {
 		a := count_true(keep)
 		close_over_gsub(mut keep, data, gsub, mut closure)
 		close_over_math(mut keep, data, spans['MATH'] or { Span{} }, mut closure)
+		close_over_colr(mut keep, &plan, mut closure)
 		passes++
 		if count_true(keep) == a {
 			break
@@ -116,7 +118,7 @@ fn cff2_build_sfnt(f &shape.Font, d []u8, keep []bool) !Subset {
 	cspan := spans['CFF2'] or { return error('cff2 subset: the font has no CFF2 table') }
 	ctable := d[cspan.offset..imin(cspan.offset + cspan.length, d.len)]
 	new_cff2 := cff2_rebuild_table(ctable, keep) or { return err }
-	return assemble_sfnt_around(f, d, spans, 'CFF2', 'CFF2', new_cff2)
+	return assemble_sfnt_around(f, d, spans, 'CFF2', 'CFF2', new_cff2, keep)
 }
 
 // cff2_rebuild_table rebuilds one CFF2 table around keep.

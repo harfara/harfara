@@ -58,7 +58,7 @@ fn main() {
 | `harfara.layout` | Pango's layout math | Line breaking, wrapping, measuring, vertical lines and columns |
 | `harfara.raster` | FreeType's rendering side | Hinted box-and-fill, color, synth/LCD, stroker behind the same contract |
 | `harfara.inspect` | fontTools' reading side | Reports on tables, features, scripts, coverage, variable axes and instances |
-| `harfara.subset` | fontTools' subsetter | Glyf closure and rebuild; CFF rebuild landed, CFF2 refused with its reason |
+| `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; COLR v0 layer closure with record pruning, CPAL kept intact, COLR v1 refused with its reason |
 | generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash + stb_truetype | Atlas packing, coverage quantize/gamma/blur, visual-order quads, search order — caller-owned atlas, no FONS types |
 | providers | fontconfig / Core Text / DirectWrite | All three landed; none elsewhere |
 
@@ -91,6 +91,10 @@ so there are no runtime tables to load and no network access is needed to build.
   non-CID CFF1 (`font.glyf_to_cff`); non-CID CFF1 and CFF2 default-instance
   outlines convert back to simple glyf (`font.cff_to_glyf`). Variable CFF2
   instances are not converted (no VarStore/gvar writer).
+- Subsetting preserves glyph ids and closes over composites, substitutions,
+  MATH and COLR v0 layers; pruned COLR records never name a dropped gid, and
+  CPAL color records stay intact. COLR v1 is refused rather than silently
+  rewritten.
 - cmap subtable formats 0, 4, 6, 12, 13 and 14, including variation sequences.
 - Arabic joining forms, and the isolated, initial, medial and final shapes.
 - GSUB single, multiple, alternate, ligature and contextual substitutions.

@@ -20,6 +20,8 @@ module main
 //	             with a hole in it, so the outline is wrong rather than absent.
 //	ligatures    a ligature glyph stands for the letters it is made of, and a subset
 //	             that drops them carries a rule it can no longer fire.
+//	color       a COLR v0 base names the outline glyphs it paints; a subset that
+//	             drops one carries a layer record with no outline behind it.
 //
 // Usage:
 //	v run tools/subset.v <font.ttf> --text "STRING" -o out.ttf
@@ -213,7 +215,8 @@ fn report(f &shape.Font, text string, run layout.Line, missing []rune, spans map
 	println('  from the shaped run     ${run_glyphs.len}')
 	println('  from a composite outline ${sub.closure.from_composites}')
 	println('  from a substitution rule ${sub.closure.from_ligatures}')
-	// Named on its own line so the three above it add up to the total, and so a reader
+	println('  from a COLR layer       ${sub.closure.from_color}')
+	// Named on its own line so the four above it add up to the total, and so a reader
 	// can see that .notdef was kept on purpose rather than falling into the count by
 	// accident.
 	mut notdef := 0

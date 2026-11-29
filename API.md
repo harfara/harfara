@@ -495,14 +495,25 @@ providers.system_fonts_sorted(family, limit) ?[]SystemFont // Linux ranked sort
 `import harfara.subset`
 
 ```v
-subset.subset_font(font, seed []u16) !Subset   // rebuild around the seed glyphs
-subset.subset_cff_font(font, seed) !Subset     // CFF rebuild
+subset.subset_font(font, seed []u16) !Subset          // rebuild around the seed glyphs
+subset.subset_font_with_keep(font, keep []bool) !Subset // break-fix rebuild from an explicit mask
+subset.subset_cff_font(font, seed) !Subset            // CFF rebuild
+subset.subset_cff2_font(font, seed) !Subset           // CFF2 rebuild
 subset.spans_of(font) map[string]Span
 ```
 
-glyf and CFF rebuilds land; CFF2/CID are refused with the reason. `.notdef` is
-always kept. The result loads back through `load_font_bytes`; the tool verifies by
-reloading.
+glyf, CFF and CFF2 rebuilds land; CID-keyed CFF is refused with the reason.
+`.notdef` is always kept. The result loads back through `load_font_bytes`; the
+tool verifies by reloading.
+
+The glyph closure runs composites, substitutions, MATH and COLR v0 layers to a
+fixpoint. A kept COLR base pulls in every layer outline it paints, and the
+rebuilt COLR drops base and layer records that name dropped gids so no record
+dangles; CPAL color records are carried intact because palette indices are not
+glyph ids. Glyph ids are preserved throughout. A COLR v1 table is refused: its
+paint graph is not parsed here, and pruning only its v0 prefix would leave the
+graph naming records that no longer exist. Malformed COLR/CPAL is refused for
+the same reason. Faces with no color table subset exactly as before.
 
 ### ucd
 
