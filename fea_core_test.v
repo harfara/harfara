@@ -221,9 +221,9 @@ fn test_feac_refusals() {
 	feac_refusal('lookup One { } Two;', 'closed by')
 
 	// Rules this compiler does not emit are refused, not silently dropped,
-	// and a mixed source says why. `sub` is compiled since 14.3b and has its
-	// own pins in fea_single_test.v.
-	feac_refusal('lookup One { pos A 10; } One;', 'rule kind not yet supported')
+	// and a mixed source says why. `sub` is compiled since 14.3b and `pos`
+	// since 14.3e; each has its own byte and engine pins.
+	feac_refusal('lookup One { pos A B 10; } One;', 'unsupported pos rule form')
 	feac_refusal('feature liga { lookup One; } liga;', 'unknown lookup')
 	feac_refusal('feature liga { sub A by B; } liga;\nfeature kern { pos A 10; } kern;\n', 'mixed GSUB/GPOS')
 }

@@ -384,11 +384,18 @@ standalone rule, and the feature names the chain lookup (not just the nested
 one). Only one mark and one context glyph are accepted; `ignore`, multiple
 marks, longer contexts, a missing mark and a mixture of contextual and other
 rules in one lookup are refused. `sub` single rules work with a glyph or class
-on either side (equal lengths when both are classes); the GPOS half stays no-op
-scaffolding because `pos` emission is a later slice. Other rule kinds are
-refused with "rule kind not yet supported", as are duplicate lookup names,
-unknown glyph names and lookup names, unequal rule-list lengths, out-of-range
-deltas, mixed GSUB/GPOS rule kinds and malformed syntax. The caller feeds
+on either side (equal lengths when both are classes). 14.3e emits GPOS type 1
+SinglePos format 1 for `pos <glyph> <n>;` (valueFormat 0x4, xAdvance) and
+`pos <glyph> <x> <y> <ax> <ay>;` (only nonzero fields are named, in
+xPlacement/yPlacement/xAdvance/yAdvance bit order) inside features and named
+lookups: coverage is sorted, one value record follows the valueFormat before
+the coverage, and a feature names its own pos lookup as it does for `sub`. A
+source with only `sub` rules keeps the GPOS no-op scaffold, and a pos-only
+source mirrors its lookups with a GSUB no-op scaffold. Pair and contextual
+`pos`, a two-slot angle record, a value outside signed 16 bits, and rules with
+disagreeing records in one lookup are refused, as are unknown glyph and lookup
+names, duplicate lookup names, unequal rule-list lengths, out-of-range deltas,
+mixed GSUB/GPOS rule kinds and malformed syntax. The caller feeds
 `result.gsub` / `result.gpos` to `Builder.set`.
 
 ### providers (optional, never linked by default)
