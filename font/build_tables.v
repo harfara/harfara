@@ -645,3 +645,184 @@ fn build_w32(mut out []u8, off int, v u32) {
 	out[off + 2] = u8((v >> 8) & 0xff)
 	out[off + 3] = u8(v & 0xff)
 }
+
+// GvarGlyphDelta is one glyph's deltas for the single tuple build_gvar emits.
+// dx and dy must have the same length, one signed value per outline point plus
+// the four phantom points, in the glyf point order the reader uses. An
+// all-zero pair is not stored at all: the glyph gets an empty variation range
+// and reads back unchanged, which is what a zero-scalar tuple would contribute.
+pub struct GvarGlyphDelta {
+pub:
+	dx []i16
+	dy []i16
+}
+
+// gvar_f2dot14 converts a normalized peak to the F2DOT14 value stored in a
+// gvar tuple header. 1.0 is 0x4000 and -1.0 is 0xC000, the values the engine's
+// var_f2dot14 reads back exactly. Values past the F2DOT14 range are refused
+// rather than wrapped into a different peak; callers pass design-normalized
+// coordinates, not raw design units.
+pub fn gvar_f2dot14(v f64) !i16 {
+	if !math.is_finite(v) || v < -2.0 || v > 2.0 {
+		return error('gvar: F2DOT14 peak ${v} is outside -2..2')
+	}
+	scaled := math.round(v * 16384.0)
+	if scaled < -32768.0 || scaled > 32767.0 {
+		return error('gvar: peak ${v} does not fit an F2DOT14')
+	}
+	return i16(scaled)
+}
+
+// build_gvar writes the smallest gvar the engine's reader accepts: short
+// offsets, no shared tuples, one embedded tuple per nonempty glyph at `peak`,
+// sharing the point-number run across that glyph's tuples with a count of
+// zero (every point, phantoms included). Each glyph's aux data is the 0x00
+// all-points byte followed by one x delta run and one y delta run; the two
+// runs are packed independently into 64-value chunks, each chunk using zero
+// fill when every value is zero, signed bytes when every value fits i8, and
+// signed words otherwise. There is no padding between tuples, so the reader
+// advances by the decoded byte counts rather than by variationDataSize.
+//
+// peak holds one raw F2DOT14 per axis in fvar order (gvar_f2dot14 converts a
+// normalized coordinate); glyphs holds one delta pair per glyph, in gid order.
+// The writer never guesses an outline's point count: caller-supplied dx/dy
+// lengths are exactly the count the reader will ask for, outline points plus
+// four phantoms. A caller that emits fewer values than the outline has points
+// produces a table the reader refuses, which is the safe direction.
+//
+// Validation refuses zero or too many axes, a glyph count past u16, a dy that
+// disagrees with dx, and a payload too large for short offsets (offsets are
+// u16 in two-byte units, so the data array is capped at 0x1fffe bytes).
+pub fn build_gvar(peak []i16, glyphs []GvarGlyphDelta) ![]u8 {
+	axis_count := peak.len
+	if axis_count == 0 {
+		return error('gvar: peak has no axes, want one F2DOT14 per axis')
+	}
+	if axis_count > 0xffff {
+		return error('gvar: ${axis_count} axes do not fit the u16 axisCount')
+	}
+	if glyphs.len > 0xffff {
+		return error('gvar: ${glyphs.len} glyphs do not fit the u16 glyphCount')
+	}
+	for i, g in glyphs {
+		if g.dx.len != g.dy.len {
+			return error('gvar: glyph ${i} has ${g.dx.len} x deltas but ${g.dy.len} y deltas')
+		}
+	}
+
+	// Glyph data first, in gid order, each block padded even so a short
+	// offset in two-byte units can name it. Offsets are relative to data_base.
+	mut data := []u8{}
+	mut offsets := []int{cap: glyphs.len + 1}
+	offsets << 0
+	for g in glyphs {
+		mut all_zero := true
+		for v in g.dx {
+			if v != 0 {
+				all_zero = false
+				break
+			}
+		}
+		if all_zero {
+			for v in g.dy {
+				if v != 0 {
+					all_zero = false
+					break
+				}
+			}
+		}
+		if !all_zero {
+			xd := gvar_pack_deltas(g.dx)
+			yd := gvar_pack_deltas(g.dy)
+			aux_at := 8 + axis_count * 2
+			data << u8(0x80) // tupleVariationCount: shared points, one tuple
+			data << u8(0x01)
+			data << u8(u16(aux_at) >> 8)
+			data << u8(u16(aux_at) & 0xff)
+			size := xd.len + yd.len
+			data << u8(u16(size) >> 8) // variationDataSize: x and y runs only
+			data << u8(u16(size) & 0xff)
+			data << u8(0x80) // tupleIndex: embedded peak, shared points
+			data << u8(0x00)
+			for v in peak {
+				w := u16(v)
+				data << u8(w >> 8)
+				data << u8(w & 0xff)
+			}
+			data << u8(0) // shared point-count run: all points
+			data << xd
+			data << yd
+			if data.len % 2 != 0 {
+				data << u8(0)
+			}
+		}
+		offsets << data.len
+	}
+	if data.len > 0x1fffe {
+		return error('gvar: ${data.len} bytes of glyph data do not fit short offsets')
+	}
+
+	data_base := 20 + 2 * (glyphs.len + 1)
+	mut out := []u8{len: data_base + data.len}
+	build_w16(mut out, 0, 1) // majorVersion MUST be 1
+	build_w16(mut out, 2, 0) // minorVersion ignored
+	build_w16(mut out, 4, u16(axis_count))
+	build_w16(mut out, 6, 0) // sharedTupleCount
+	build_w32(mut out, 8, u32(data_base)) // sharedTuplesOffset, unused when count is 0
+	build_w16(mut out, 12, u16(glyphs.len))
+	build_w16(mut out, 14, 0) // flags: short u16 offsets
+	build_w32(mut out, 16, u32(data_base))
+	for i, off in offsets {
+		build_w16(mut out, 20 + i * 2, u16(off / 2))
+	}
+	for i, b in data {
+		out[data_base + i] = b
+	}
+	return out
+}
+
+// gvar_pack_deltas serializes one signed delta stream as 64-value runs. Each
+// run picks the narrowest encoding its values allow: 0x80 zero fill (no
+// payload), 0x00 signed bytes, or 0x40 signed words. The low six bits carry
+// run length minus one, so a 64-value run has header low bits 0x3f.
+fn gvar_pack_deltas(vals []i16) []u8 {
+	mut out := []u8{}
+	mut i := 0
+	for i < vals.len {
+		n := imin(64, vals.len - i)
+		mut all_zero := true
+		mut all_byte := true
+		for v in vals[i..i + n] {
+			if v != 0 {
+				all_zero = false
+			}
+			if v < -128 || v > 127 {
+				all_byte = false
+			}
+		}
+		if all_zero {
+			out << u8(0x80 | u8(n - 1))
+		} else if all_byte {
+			out << u8(n - 1)
+			for v in vals[i..i + n] {
+				mut x := i64(v)
+				if x < 0 {
+					x += 256
+				}
+				out << u8(x & 0xff)
+			}
+		} else {
+			out << u8(0x40 | u8(n - 1))
+			for v in vals[i..i + n] {
+				mut x := i64(v)
+				if x < 0 {
+					x += 65536
+				}
+				out << u8((x >> 8) & 0xff)
+				out << u8(x & 0xff)
+			}
+		}
+		i += n
+	}
+	return out
+}

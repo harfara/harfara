@@ -371,9 +371,20 @@ inside that range. `build_name_with_extras(family, style, extras) ![]u8`
 (`NameEntry{id, value}`) adds sorted Windows-Unicode records above ID 6 so
 fvar's instance names resolve through `Font.variable_instances`;
 `build_name_minimal` is the zero-extra form and stays byte-identical.
-Together with the earlier writers these build a font from parameters that
-loads through `shape.load_font_bytes`, maps codepoints, reports its family
-and exposes its axes and named instances.
+14.4a completes the variable writer with `build_gvar(peak, glyphs) ![]u8`
+(`GvarGlyphDelta{dx, dy}`, one signed value per point including the four
+phantoms; `gvar_f2dot14(v)` converts a normalized peak to F2DOT14): short
+offsets, no shared tuples, one embedded tuple per nonempty glyph at `peak`
+with a shared all-points run and zero/byte/word packed delta runs; an all-zero
+glyph gets an empty variation range. `font/instancer.v` adds
+`instantiate_static(font_bytes, coords) ![]u8`, which applies the same `var.v`
+engine at the chosen coordinates, rebuilds glyf/loca/hmtx, removes
+fvar/gvar/avar/HVAR, and prefers HVAR for advances when it is present. The
+result loads through `shape.load_font_bytes` with `is_variable()` false and
+matches `fontTools.varLib.instancer.instantiateVariableFont(..., static=True)`
+at the pinned peak. Together with the earlier writers these build a font from
+parameters that loads through `shape.load_font_bytes`, maps codepoints,
+reports its family and exposes its axes and named instances.
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
 with `#` comments) compiled to GSUB and GPOS tables that `new_gsub` and
