@@ -518,6 +518,7 @@ subset.subset_font(font, seed []u16) !Subset          // rebuild around the seed
 subset.subset_font_with_keep(font, keep []bool) !Subset // break-fix rebuild from an explicit mask
 subset.subset_cff_font(font, seed) !Subset            // CFF rebuild
 subset.subset_cff2_font(font, seed) !Subset           // CFF2 rebuild
+subset.merge_fonts(a, b []u8) ![]u8                    // directory-level union; shared tags must agree
 subset.spans_of(font) map[string]Span
 ```
 
