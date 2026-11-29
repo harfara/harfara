@@ -93,8 +93,14 @@ so there are no runtime tables to load and no network access is needed to build.
   instances are not converted (no VarStore/gvar writer).
 - Subsetting preserves glyph ids and closes over composites, substitutions,
   MATH and COLR v0 layers; pruned COLR records never name a dropped gid, and
-  CPAL color records stay intact. COLR v1 is refused rather than silently
-  rewritten.
+  CPAL color records stay intact. COLR v1 is refused by the subsetter rather
+  than silently rewritten.
+- COLR v1 paint graphs and CPAL v0 palettes can be built in memory
+  (`font.build_colr_v1`, `font.build_cpal_v0`) and painted through
+  `Face.render_color`: PaintColrLayers, PaintGlyph, PaintSolid and
+  PaintColrGlyph are read and rendered; other paint formats refuse with their
+  number. Gradients, transforms, var paints and nanoemoji equivalence are
+  out of scope.
 - cmap subtable formats 0, 4, 6, 12, 13 and 14, including variation sequences.
 - Arabic joining forms, and the isolated, initial, medial and final shapes.
 - GSUB single, multiple, alternate, ligature and contextual substitutions.

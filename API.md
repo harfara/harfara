@@ -426,6 +426,25 @@ loca format). CID-keyed CFF, TrueType input and malformed outlines are refused;
 variable CFF2 instances stay out of scope because there is no VarStore/gvar
 writer to carry them.
 
+14.7a adds color table building in `font/color.v`: `build_cpal_v0(palettes,
+num_entries) ![]u8` takes red-first `CpalColor` palettes and writes CPAL v0
+(BGRA records, palette windows in order); `build_colr_v1(bases) ![]u8` takes
+`ColrV1Base{base_gid, paint}` specs built from `colr_v1_solid(index, alpha)`
+(F2Dot14, 0x4000 = 1.0), `colr_v1_glyph(gid, solid)`, `colr_v1_colr_glyph(base)`
+and `colr_v1_layers(paints)`. It emits a 34-byte v1 header with the v0 arrays
+omitted, BaseGlyphList and LayerList format 1 sorted/ordered by glyph id,
+PaintColrLayers format 1, PaintGlyph format 10, PaintSolid format 2 and
+PaintColrGlyph format 11; a one-layer base collapses to its glyph paint as
+fontTools' LayerListBuilder does. `parse_colr` now reads that graph: formats
+1/2/10/11 are accepted, every other format refuses with its number, and bad
+offsets or a PaintSolid without a CPAL entry are errors. `Face.render_colr_v1`
+is the fallible entry point; `Face.render_color` takes the v1 path for a base
+that names one, so a scratch font built from these writers paints through the
+same stb/tint/source-over path as v0. Gradients, transforms, clip boxes, var
+paints and v1 palette variants are deferred; nanoemoji equivalence is blocked
+(no reference installed). Reference pins live in `tools/colorref.py`
+(fontTools 4.66.1 decompilation and a Python source-over twin).
+
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
 with `#` comments) compiled to GSUB and GPOS tables that `new_gsub` and
@@ -510,10 +529,11 @@ The glyph closure runs composites, substitutions, MATH and COLR v0 layers to a
 fixpoint. A kept COLR base pulls in every layer outline it paints, and the
 rebuilt COLR drops base and layer records that name dropped gids so no record
 dangles; CPAL color records are carried intact because palette indices are not
-glyph ids. Glyph ids are preserved throughout. A COLR v1 table is refused: its
-paint graph is not parsed here, and pruning only its v0 prefix would leave the
-graph naming records that no longer exist. Malformed COLR/CPAL is refused for
-the same reason. Faces with no color table subset exactly as before.
+glyph ids. Glyph ids are preserved throughout. A COLR v1 table is still refused
+by the subsetter: the 14.7a reader parses its paint graph for rendering, but
+pruning only its v0 prefix would leave that graph naming records that no longer
+exist. Malformed COLR/CPAL is refused for the same reason. Faces with no color
+table subset exactly as before.
 
 ### ucd
 

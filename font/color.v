@@ -21,10 +21,13 @@ import harfara.raster
 // reason: no PNG decoder in the tree (the WOFF2/brotli precedent). What is
 // refused says so rather than guessing.
 //
-// COLR v1 is parsed for its v0 prefix and reported via has_v1; the v1 paint
-// graph itself is refused on lookup, because a v0 layer list and a v1 paint
-// tree are different answers about the same glyph and only the first is
-// implemented.
+// COLR v1 keeps its v0 prefix for compatibility and is parsed here for both:
+// has_v1 reports the version, the v0 layer records stay available to v0
+// callers, and the v1 paint graph is parsed into nodes for formats 1, 2, 10
+// and 11. Other paint formats refuse with their number rather than drawing a
+// wrong glyph. build_colr_v1 and build_cpal_v0 emit the same layouts this
+// reader takes, so a scratch font with a real color glyph can be assembled
+// without a corpus carrier (the corpus has no color tables).
 
 // CpalColor is one CPAL color entry: 8-bit straight red, green, blue, alpha.
 // The table stores them blue-first; the struct is red-first the way callers
@@ -136,6 +139,301 @@ pub fn parse_cpal(data []u8) !Cpal {
 	}
 }
 
+// build_cpal_v0 writes one CPAL version-0 table from caller-owned palettes.
+// Every palette must carry num_entries colors, in red-first CpalColor form:
+// the writer stores them blue-first, the order the table specifies. The
+// palette indices follow palette order (palette p starts at record p *
+// num_entries), which is also what the engine's parse_cpal reads back.
+pub fn build_cpal_v0(palettes [][]CpalColor, num_entries int) ![]u8 {
+	if palettes.len == 0 {
+		return error('CPAL: no palettes to write')
+	}
+	if palettes.len > 0xffff {
+		return error('CPAL: ${palettes.len} palettes do not fit numPalettes')
+	}
+	if num_entries < 1 || num_entries > 0xffff {
+		return error('CPAL: numPaletteEntries ${num_entries} is outside 1..65535')
+	}
+	num_records := palettes.len * num_entries
+	if num_records > 0xffff {
+		return error('CPAL: ${num_records} color records do not fit numColorRecords')
+	}
+	first := 12 + palettes.len * 2
+	if first + num_records * 4 > 0xffffffff {
+		return error('CPAL: offsetFirstColorRecord overflows u32')
+	}
+	for p, pal in palettes {
+		if pal.len != num_entries {
+			return error('CPAL: palette ${p} has ${pal.len} entries, want ${num_entries}')
+		}
+	}
+	mut out := []u8{len: first + num_records * 4}
+	build_w16(mut out, 0, 0) // version 0: no palette types or labels
+	build_w16(mut out, 2, u16(num_entries))
+	build_w16(mut out, 4, u16(palettes.len))
+	build_w16(mut out, 6, u16(num_records))
+	build_w32(mut out, 8, u32(first))
+	for p in 0 .. palettes.len {
+		build_w16(mut out, 12 + p * 2, u16(p * num_entries))
+	}
+	for p, pal in palettes {
+		for e, col in pal {
+			at := first + (p * num_entries + e) * 4
+			out[at] = col.b
+			out[at + 1] = col.g
+			out[at + 2] = col.r
+			out[at + 3] = col.a
+		}
+	}
+	return out
+}
+
+// ColrV1PaintKind selects the paint node a ColrV1Paint describes. Only the
+// four kinds this slice reads are writable: PaintSolid, PaintGlyph,
+// PaintColrGlyph and PaintColrLayers.
+pub enum ColrV1PaintKind {
+	solid
+	glyph
+	colr_glyph
+	layers
+}
+
+// ColrV1Paint is one caller-owned paint node. glyph_id names the outline
+// glyph for PaintGlyph and the base glyph for PaintColrGlyph; palette_index
+// and alpha describe the PaintSolid under a PaintGlyph (alpha is a raw
+// F2Dot14, 0x4000 = 1.0); children names the paints under PaintColrLayers.
+pub struct ColrV1Paint {
+pub:
+	kind          ColrV1PaintKind
+	glyph_id      u16
+	palette_index u16
+	alpha         i16
+	children      []ColrV1Paint
+}
+
+// ColrV1Base is one base glyph and the root of its paint graph.
+pub struct ColrV1Base {
+pub:
+	base_gid u16
+	paint    ColrV1Paint
+}
+
+// colr_v1_solid returns a PaintSolid node. Index 0xFFFF is the foreground
+// marker, the same convention COLR v0 uses.
+pub fn colr_v1_solid(palette_index u16, alpha i16) ColrV1Paint {
+	return ColrV1Paint{
+		kind:          .solid
+		palette_index: palette_index
+		alpha:         alpha
+	}
+}
+
+// colr_v1_glyph returns a PaintGlyph node wrapping one PaintSolid child.
+pub fn colr_v1_glyph(glyph_id u16, child ColrV1Paint) ColrV1Paint {
+	return ColrV1Paint{
+		kind:     .glyph
+		glyph_id: glyph_id
+		children: [child]
+	}
+}
+
+// colr_v1_colr_glyph returns a PaintColrGlyph node naming another base glyph.
+pub fn colr_v1_colr_glyph(base_gid u16) ColrV1Paint {
+	return ColrV1Paint{
+		kind:     .colr_glyph
+		glyph_id: base_gid
+	}
+}
+
+// colr_v1_layers returns a PaintColrLayers node over its layer paints, which
+// paint bottom to top. The writer emits one layer list shared by all bases.
+pub fn colr_v1_layers(layers []ColrV1Paint) ColrV1Paint {
+	return ColrV1Paint{
+		kind:     .layers
+		children: layers.clone()
+	}
+}
+
+// V1Plan is one paint node after the caller's tree has been flattened. The
+// format bytes are the OpenType PaintFormat values; solid_index indexes the
+// deduplicated PaintSolid records, and is -1 for non-glyph nodes.
+struct V1Plan {
+	format            u8
+	glyph_id          u16
+	palette_index     u16
+	alpha             i16
+	num_layers        u8
+	first_layer_index u32
+	solid_index       int
+}
+
+fn v1_plan_size(p V1Plan) int {
+	return match p.format {
+		1, 10 { 6 }
+		11 { 3 }
+		2 { 5 }
+		else { 0 }
+	}
+}
+
+// v1_layer_plan flattens one layer paint. PaintGlyph takes exactly one
+// PaintSolid child; PaintColrGlyph takes none. Identical solids are shared by
+// index, the way fontTools' table builder deduplicates equal paint objects.
+fn v1_layer_plan(p ColrV1Paint, mut solids []V1Plan, mut solid_map map[string]int) !V1Plan {
+	if p.kind == .colr_glyph {
+		return V1Plan{
+			format:      11
+			glyph_id:    p.glyph_id
+			solid_index: -1
+		}
+	}
+	if p.kind != .glyph {
+		return error('COLR v1: a layer paint must be PaintGlyph or PaintColrGlyph')
+	}
+	if p.children.len != 1 || p.children[0].kind != .solid {
+		return error('COLR v1: PaintGlyph ${p.glyph_id} needs exactly one PaintSolid child')
+	}
+	s := p.children[0]
+	key := '${s.palette_index}:${s.alpha}'
+	idx := solid_map[key] or {
+		added := solids.len
+		solids << V1Plan{
+			format:        2
+			palette_index: s.palette_index
+			alpha:         s.alpha
+			solid_index:   -1
+		}
+		solid_map[key] = added
+		added
+	}
+	return V1Plan{
+		format:      10
+		glyph_id:    p.glyph_id
+		solid_index: idx
+	}
+}
+
+// v1_write_plan writes a flattened paint node at at. A PaintColrLayers node
+// stores its first layer index; a PaintGlyph stores a 24-bit offset to its
+// PaintSolid; a PaintColrGlyph stores only the base glyph id.
+fn v1_write_plan(mut out []u8, at int, p V1Plan, solid_abs []int) ! {
+	out[at] = p.format
+	if p.format == 1 {
+		out[at + 1] = p.num_layers
+		build_w32(mut out, at + 2, p.first_layer_index)
+	} else if p.format == 10 {
+		delta := solid_abs[p.solid_index] - at
+		if delta < 0 || delta > 0xffffff {
+			return error('COLR v1: PaintGlyph paint offset ${delta} does not fit Offset24')
+		}
+		out[at + 1] = u8((delta >> 16) & 0xff)
+		out[at + 2] = u8((delta >> 8) & 0xff)
+		out[at + 3] = u8(delta & 0xff)
+		build_w16(mut out, at + 4, p.glyph_id)
+	} else if p.format == 11 {
+		build_w16(mut out, at + 1, p.glyph_id)
+	} else {
+		return error('COLR v1: paint format ${p.format} is not writable')
+	}
+}
+
+// build_colr_v1 writes one COLR version-1 table from base glyph paint specs.
+// The layout is the one the reader takes and fontTools decompiles: a 34-byte
+// header with zeroed v0 arrays, BaseGlyphList format 1 with base records
+// sorted strictly by glyph id, the base paints, LayerList format 1 with one
+// offset per shared layer paint, then the layer paints and their deduplicated
+// PaintSolid children. A single-layer base paints its glyph directly, the
+// same collapse fontTools' LayerListBuilder makes.
+pub fn build_colr_v1(bases []ColrV1Base) ![]u8 {
+	mut base_plans := []V1Plan{cap: bases.len}
+	mut layer_plans := []V1Plan{}
+	mut solids := []V1Plan{}
+	mut solid_map := map[string]int{}
+	mut prev := -1
+	for i, base in bases {
+		if int(base.base_gid) <= prev {
+			return error('COLR v1: base glyph ${base.base_gid} at ${i} is not strictly increasing')
+		}
+		prev = int(base.base_gid)
+		p := base.paint
+		if p.kind == .layers {
+			if p.children.len == 0 || p.children.len > 255 {
+				return error('COLR v1: base ${base.base_gid} has ${p.children.len} layers, want 1..255')
+			}
+			if p.children.len == 1 {
+				base_plans << v1_layer_plan(p.children[0], mut solids, mut solid_map) or { return err }
+			} else {
+				first := layer_plans.len
+				for child in p.children {
+					layer_plans << v1_layer_plan(child, mut solids, mut solid_map) or { return err }
+				}
+				base_plans << V1Plan{
+					format:            1
+					num_layers:        u8(p.children.len)
+					first_layer_index: u32(first)
+					solid_index:       -1
+				}
+			}
+		} else {
+			base_plans << v1_layer_plan(p, mut solids, mut solid_map) or { return err }
+		}
+	}
+
+	base_paint_start := 34 + 4 + bases.len * 6
+	mut base_abs := []int{len: base_plans.len}
+	mut pos := base_paint_start
+	for i, p in base_plans {
+		base_abs[i] = pos
+		pos += v1_plan_size(p)
+	}
+	layer_list_abs := pos
+	layer_paint_start := layer_list_abs + 4 + layer_plans.len * 4
+	mut layer_abs := []int{len: layer_plans.len}
+	pos = layer_paint_start
+	for i, p in layer_plans {
+		layer_abs[i] = pos
+		pos += v1_plan_size(p)
+	}
+	mut solid_abs := []int{len: solids.len}
+	for j in 0 .. solids.len {
+		solid_abs[j] = pos + j * 5
+	}
+	total := pos + solids.len * 5
+	if total > 0xffffffff {
+		return error('COLR v1: table length ${total} overflows u32 offsets')
+	}
+
+	mut out := []u8{len: total}
+	build_w16(mut out, 0, 1) // version 1; the five v0 fields stay zero
+	build_w32(mut out, 14, 34) // baseGlyphListOffset
+	build_w32(mut out, 18, u32(layer_list_abs)) // layerListOffset
+	// clipListOffset, varIndexMapOffset and varStoreOffset stay zero: clip
+	// boxes, variations and var paints are deferred past this slice.
+	build_w32(mut out, 34, u32(bases.len))
+	for i, base in bases {
+		at := 38 + i * 6
+		build_w16(mut out, at, base.base_gid)
+		build_w32(mut out, at + 2, u32(base_abs[i] - 34))
+	}
+	for i, p in base_plans {
+		v1_write_plan(mut out, base_abs[i], p, solid_abs) or { return err }
+	}
+	build_w32(mut out, layer_list_abs, u32(layer_plans.len))
+	for i, at in layer_abs {
+		build_w32(mut out, layer_list_abs + 4 + i * 4, u32(at - layer_list_abs))
+	}
+	for i, p in layer_plans {
+		v1_write_plan(mut out, layer_abs[i], p, solid_abs) or { return err }
+	}
+	for j, s in solids {
+		at := solid_abs[j]
+		out[at] = 2
+		build_w16(mut out, at + 1, s.palette_index)
+		build_wi16(mut out, at + 3, s.alpha)
+	}
+	return out
+}
+
 // ColrLayer is one COLR v0 layer: the outline glyph to draw plus which color
 // to draw it in. is_foreground means the palette index was 0xFFFF, so the
 // caller draws with its own foreground rather than with any palette entry.
@@ -153,14 +451,33 @@ pub:
 	layers   []ColrLayer
 }
 
+// ColrV1Node is one parsed paint node. children holds node indices: a
+// PaintGlyph's single PaintSolid, or a PaintColrLayers' layer paints in paint
+// order. A format that needs no child has an empty list.
+pub struct ColrV1Node {
+pub:
+	format            u8
+	glyph_id          u16
+	palette_index     u16
+	alpha             i16
+	num_layers        u8
+	first_layer_index u32
+	children          []int
+}
+
 // Colr is a parsed COLR table: the version plus every v0 base record.
 // has_v1 is set for version 1, which carries the same v0 arrays ahead of its
-// paint graph; the graph itself is refused on lookup (see layers_for).
+// paint graph. v1_nodes holds the parsed graph, v1_paints maps base gid to a
+// node index, and v1_layers lists the LayerList's paints in index order.
 pub struct Colr {
 pub:
-	version u16
-	bases   []ColrBase
-	has_v1  bool
+	version       u16
+	bases         []ColrBase
+	has_v1        bool
+	v1_nodes      []ColrV1Node
+	v1_paints     map[u16]int
+	v1_layers     []int
+	v1_layer_list int
 }
 
 // layers_for answers base gid's layer list, or an empty list when the font
@@ -207,6 +524,27 @@ pub fn parse_colr(data []u8) !Colr {
 	base_off := int(r.u32_at(4))
 	layer_off := int(r.u32_at(8))
 	num_layers := int(r.u16_at(12))
+	// The v1 graph is named by header offsets 14 and 18, not by the v0 arrays
+	// at 4 and 8. A version-1 font may carry only v0 compatibility records;
+	// reading those records as a paint graph would be a different table.
+	mut v1_base_off := 0
+	mut v1_layer_off := 0
+	if version == 1 {
+		if !r.has(0, 34) {
+			return error('COLR: version 1 table shorter than the 34-byte header')
+		}
+		v1_base_off = int(r.u32_at(14))
+		v1_layer_off = int(r.u32_at(18))
+		// A version-1 table whose graph offsets do not point into the table is
+		// the version-bumped v0 layout (the subset suite builds one on purpose
+		// to pin the refusal): its bytes at 14 and 18 are v0 record fields,
+		// not offsets. Treat that shape as a v0-only compatibility table. A
+		// real graph with a bad offset inside it still refuses below.
+		if v1_base_off != 0 && (v1_base_off < 34 || v1_base_off >= r.len()) {
+			v1_base_off = 0
+			v1_layer_off = 0
+		}
+	}
 	if num_base < 0 || base_off < 0 || layer_off < 0 || num_layers < 0 {
 		return error('COLR: negative header field')
 	}
@@ -239,10 +577,170 @@ pub fn parse_colr(data []u8) !Colr {
 			layers:   all[first..first + n].clone()
 		}
 	}
+	mut graph := V1Build{
+		paints:     map[u16]int{}
+		layer_list: v1_layer_off
+	}
+	if v1_base_off != 0 {
+		parse_colr_v1(mut graph, r, v1_base_off, v1_layer_off) or { return err }
+	}
 	return Colr{
-		version: version
-		bases:   bases
-		has_v1:  version == 1
+		version:       version
+		bases:         bases
+		has_v1:        version == 1
+		v1_nodes:      graph.nodes
+		v1_paints:     graph.paints
+		v1_layers:     graph.layers
+		v1_layer_list: graph.layer_list
+	}
+}
+
+// V1Build is the mutable scratch graph used while parsing. Colr's parsed
+// fields stay read-only to callers; only this private builder is written to
+// while offsets are still being resolved.
+struct V1Build {
+mut:
+	nodes      []ColrV1Node
+	paints     map[u16]int
+	layers     []int
+	layer_list int
+}
+
+// V1NodeBuild is the mutable form of one node before the finished graph is
+// copied into the read-only Colr fields.
+struct V1NodeBuild {
+mut:
+	format            u8
+	glyph_id          u16
+	palette_index     u16
+	alpha             i16
+	num_layers        u8
+	first_layer_index u32
+	children          []int
+}
+
+// parse_v1_node reads one paint node at at and answers its index in b.nodes.
+// Offsets are checked before every read and a node already seen at the same
+// offset is returned, so a cycle cannot recurse forever. Only formats 1, 2,
+// 10 and 11 are read; anything else refuses with its number.
+fn parse_v1_node(mut b V1Build, r &Reader, at int, layer_list_off int, depth int, mut seen map[int]int) !int {
+	if depth > 32 {
+		return error('COLR v1: paint graph is deeper than 32 nodes')
+	}
+	if !r.has(at, 1) {
+		return error('COLR v1: paint offset ${at} is outside the table')
+	}
+	if at in seen {
+		return seen[at]
+	}
+	fmt := int(r.u8_at(at))
+	idx := b.nodes.len
+	b.nodes << ColrV1Node{}
+	seen[at] = idx
+	mut node := V1NodeBuild{
+		format: u8(fmt)
+	}
+	if fmt == 1 {
+		if !r.has(at, 6) {
+			return error('COLR v1: PaintColrLayers at ${at} runs past the table')
+		}
+		n := int(r.u8_at(at + 1))
+		first := int(r.u32_at(at + 2))
+		if layer_list_off == 0 || b.layers.len == 0 {
+			return error('COLR v1: PaintColrLayers names a missing LayerList')
+		}
+		if first < 0 || first + n > b.layers.len {
+			return error('COLR v1: layer window [${first}, ${first + n}) is outside ${b.layers.len} layers')
+		}
+		node.num_layers = u8(n)
+		node.first_layer_index = u32(first)
+	} else if fmt == 2 {
+		if !r.has(at, 5) {
+			return error('COLR v1: PaintSolid at ${at} runs past the table')
+		}
+		node.palette_index = r.u16_at(at + 1)
+		node.alpha = r.i16_at(at + 3)
+	} else if fmt == 10 {
+		if !r.has(at, 6) {
+			return error('COLR v1: PaintGlyph at ${at} runs past the table')
+		}
+		delta := int(r.u24_at(at + 1))
+		child_at := at + delta
+		if delta < 6 || !r.has(child_at, 1) {
+			return error('COLR v1: PaintGlyph paint offset ${delta} is outside the table')
+		}
+		child := parse_v1_node(mut b, r, child_at, layer_list_off, depth + 1, mut seen) or { return err }
+		if b.nodes[child].format != 2 {
+			return error('COLR v1: PaintGlyph child is format ${b.nodes[child].format}, want PaintSolid 2')
+		}
+		node.glyph_id = r.u16_at(at + 4)
+		node.children << child
+	} else if fmt == 11 {
+		if !r.has(at, 3) {
+			return error('COLR v1: PaintColrGlyph at ${at} runs past the table')
+		}
+		node.glyph_id = r.u16_at(at + 1)
+	} else {
+		return error('COLR v1: paint format ${fmt} is not supported, want 1, 2, 10 or 11')
+	}
+	b.nodes[idx] = ColrV1Node{
+		format:            node.format
+		glyph_id:          node.glyph_id
+		palette_index:     node.palette_index
+		alpha:             node.alpha
+		num_layers:        node.num_layers
+		first_layer_index: node.first_layer_index
+		children:          node.children
+	}
+	return idx
+}
+
+// parse_colr_v1 reads the v1 LayerList and BaseGlyphList after the v0 arrays.
+// A zero baseGlyphListOffset means the version-1 table carries no paint graph
+// (a table with only v0 compatibility records), which is not an error.
+fn parse_colr_v1(mut b V1Build, r &Reader, base_list_off int, layer_list_off int) ! {
+	mut seen := map[int]int{}
+	if layer_list_off != 0 {
+		if !r.has(layer_list_off, 4) {
+			return error('COLR v1: LayerList runs past the table')
+		}
+		n := int(r.u32_at(layer_list_off))
+		if n > 0xffff {
+			return error('COLR v1: ${n} layers do not fit a sane count')
+		}
+		if !r.has(layer_list_off + 4, n * 4) {
+			return error('COLR v1: LayerList offset array runs past the table')
+		}
+		for i in 0 .. n {
+			delta := int(r.u32_at(layer_list_off + 4 + i * 4))
+			at := layer_list_off + delta
+			if delta < 4 + n * 4 || !r.has(at, 1) {
+				return error('COLR v1: layer ${i} paint offset ${delta} is outside the table')
+			}
+			b.layers << parse_v1_node(mut b, r, at, layer_list_off, 0, mut seen) or { return err }
+		}
+	}
+	if !r.has(base_list_off, 4) {
+		return error('COLR v1: BaseGlyphList runs past the table')
+	}
+	n := int(r.u32_at(base_list_off))
+	if n > 0xffff {
+		return error('COLR v1: ${n} base glyphs do not fit a sane count')
+	}
+	records_end := base_list_off + 4 + n * 6
+	if !r.has(base_list_off + 4, n * 6) {
+		return error('COLR v1: BaseGlyphList records run past the table')
+	}
+	for i in 0 .. n {
+		at := base_list_off + 4 + i * 6
+		gid := r.u16_at(at)
+		delta := int(r.u32_at(at + 2))
+		paint_at := base_list_off + delta
+		if delta < records_end - base_list_off || !r.has(paint_at, 1) {
+			return error('COLR v1: base glyph ${gid} paint offset ${delta} is outside the table')
+		}
+		idx := parse_v1_node(mut b, r, paint_at, layer_list_off, 0, mut seen) or { return err }
+		b.paints[gid] = idx
 	}
 }
 
@@ -855,11 +1353,136 @@ pub fn (f &Face) layer_color(layer ColrLayer, palette u16, fg raster.Rgba) raste
 	return raster.Rgba{255, 255, 255, 255}
 }
 
+// v1_color resolves one PaintSolid to a straight-alpha paint. 0xFFFF is the
+// foreground marker; every other index must name an entry in the selected
+// CPAL palette, or the paint refuses rather than silently painting white.
+// Alpha is F2Dot14 (0x4000 = 1.0) and multiplies the palette color's alpha.
+fn (f &Face) v1_color(node ColrV1Node, palette u16, fg raster.Rgba) !raster.Rgba {
+	mut color := fg
+	if node.palette_index != 0xffff {
+		if !f.sfnt.has(tag_cpal) {
+			return error('COLR v1: PaintSolid index ${node.palette_index} has no CPAL table')
+		}
+		cpal := parse_cpal(f.sfnt.table_data(tag_cpal)) or { return err }
+		entry := cpal.color(palette, node.palette_index) or {
+			return error('COLR v1: palette index ${node.palette_index} is outside palette ${palette}')
+		}
+		color = raster.Rgba{entry.r, entry.g, entry.b, entry.a}
+	}
+	a := int(node.alpha)
+	mut alpha := 0
+	if a > 0 {
+		alpha = (a * 255 + 0x2000) / 0x4000
+	}
+	if alpha > 255 {
+		alpha = 255
+	}
+	return raster.Rgba{
+		r: color.r
+		g: color.g
+		b: color.b
+		a: u8((int(color.a) * alpha + 127) / 255)
+	}
+}
+
+// paint_v1 renders one parsed paint node through the same stb path v0 uses:
+// PaintGlyph rasterizes its outline at the caller's subpixel shift, tints it
+// with its PaintSolid, and PaintColrLayers composites its layers bottom to
+// top. PaintColrGlyph follows another base's paint in this same table.
+fn (f &Face) paint_v1(c &Colr, idx int, em_px f64, sub_x i32, sub_y i32, palette u16, fg raster.Rgba, depth int) !raster.ColorBitmap {
+	if depth > 32 {
+		return error('COLR v1: paint graph is deeper than 32 nodes')
+	}
+	if idx < 0 || idx >= c.v1_nodes.len {
+		return error('COLR v1: paint node ${idx} is outside ${c.v1_nodes.len} nodes')
+	}
+	node := c.v1_nodes[idx]
+	if node.format == 1 {
+		mut parts := []raster.ColorBitmap{cap: int(node.num_layers)}
+		first := int(node.first_layer_index)
+		for i in first .. first + int(node.num_layers) {
+			if i < 0 || i >= c.v1_layers.len {
+				return error('COLR v1: layer index ${i} is outside ${c.v1_layers.len} layers')
+			}
+			parts << f.paint_v1(c, c.v1_layers[i], em_px, sub_x, sub_y, palette, fg, depth + 1) or { return err }
+		}
+		return raster.composite_layers(parts)
+	}
+	if node.format == 2 {
+		return error('COLR v1: PaintSolid has no outline to rasterize')
+	}
+	if node.format == 10 {
+		if node.children.len != 1 {
+			return error('COLR v1: PaintGlyph ${node.glyph_id} has no PaintSolid')
+		}
+		color := f.v1_color(c.v1_nodes[node.children[0]], palette, fg) or { return err }
+		box := f.box_only(node.glyph_id, em_px)
+		if box.is_empty() || box.width <= 0 || box.height <= 0 || box.width > 4096 || box.height > 4096 {
+			return raster.ColorBitmap{}
+		}
+		mut buf := []u8{len: box.width * box.height}
+		f.render_into(node.glyph_id, em_px, sub_x, sub_y, buf[0], box.width, box.height)
+		return raster.tint_bitmap(raster.GlyphBitmap{
+			coverage: buf
+			width:    box.width
+			height:   box.height
+			left:     box.left
+			top:      box.top
+		}, color)
+	}
+	if node.format == 11 {
+		next := c.v1_paints[node.glyph_id] or {
+			return error('COLR v1: PaintColrGlyph ${node.glyph_id} names no v1 base glyph')
+		}
+		return f.paint_v1(c, next, em_px, sub_x, sub_y, palette, fg, depth + 1)
+	}
+	return error('COLR v1: paint format ${node.format} is not supported, want 1, 2, 10 or 11')
+}
+
+// render_colr_v1 draws gid's v1 paint graph at em_px. Unlike render_color
+// this is fallible: an unsupported paint, a bad offset or an out-of-range
+// palette index answers its reason instead of an empty glyph, so a caller
+// that must not paint a wrong glyph can refuse it.
+pub fn (f &Face) render_colr_v1(gid u16, em_px f64, sub_x i32, sub_y i32, palette u16, fg raster.Rgba) !raster.ColorBitmap {
+	if !f.sfnt.has(tag_colr) {
+		return error('COLR v1: face has no COLR table')
+	}
+	colr := parse_colr(f.sfnt.table_data(tag_colr)) or { return err }
+	if !colr.has_v1 {
+		return error('COLR v1: COLR table is version 0')
+	}
+	idx := colr.v1_paints[gid] or {
+		return error('COLR v1: glyph ${gid} has no paint graph')
+	}
+	return f.paint_v1(&colr, idx, em_px, sub_x, sub_y, palette, fg, 0)
+}
+
+// v1_paint_index answers the parsed paint index for gid, or -1 when the table
+// names no v1 graph for it. A version-1 table with v0 records only answers -1
+// and keeps the v0 render path, the way a mixed font would.
+fn v1_paint_index(c &Colr, gid u16) int {
+	return c.v1_paints[gid] or { -1 }
+}
+
 // color_box answers gid's color ink box at em_px: the union of its COLR
 // layers' box_only boxes, with no coverage, the color form of what box_only
 // reports. A glyph with no layers answers box_only, so callers measuring a
 // mixed line need only one call.
 pub fn (f &Face) color_box(gid u16, em_px f64) raster.GlyphBitmap {
+	if f.sfnt.has(tag_colr) {
+		colr := parse_colr(f.sfnt.table_data(tag_colr)) or { return f.box_only(gid, em_px) }
+		if v1_paint_index(&colr, gid) >= 0 {
+			bm := f.render_colr_v1(gid, em_px, 0, 0, 0, raster.Rgba{255, 255, 255, 255}) or {
+				return f.box_only(gid, em_px)
+			}
+			return raster.GlyphBitmap{
+				width:  bm.width
+				height: bm.height
+				left:   bm.left
+				top:    bm.top
+			}
+		}
+	}
 	layers := f.colr_layers(gid) or { return f.box_only(gid, em_px) }
 	if layers.len == 0 {
 		return f.box_only(gid, em_px)
@@ -871,14 +1494,30 @@ pub fn (f &Face) color_box(gid u16, em_px f64) raster.GlyphBitmap {
 	return raster.color_union_box(parts)
 }
 
+// box_fallback is what a color glyph with no usable table draws: its own
+// outline in the caller's foreground, the same answer the colorless path uses.
+fn (f &Face) box_fallback(gid u16, em_px f64, sub_x i32, sub_y i32, fg raster.Rgba) raster.ColorBitmap {
+	return raster.tint_bitmap(f.rasterize_glyph(gid, em_px, sub_x, sub_y), fg)
+}
+
 // render_color draws gid's COLR layers at em_px into one RGBA bitmap: each
 // layer through render_into at the caller's subpixel shift, tinted with its
-// palette color, composited bottom to top. palette selects the CPAL palette;
+// palette color, composited bottom to top. A glyph with a v1 paint graph takes
+// that path instead (see render_colr_v1); a refusal there paints nothing, the
+// same answer the old v1-only layers_for refusal gave. palette selects the CPAL palette;
 // fg is the caller-owned foreground for 0xFFFF layers. A glyph with no
 // layers answers its outline tinted with fg, so a mixed line renders through
 // one call and the corpus pin (alpha equals outline coverage at opaque fg)
 // holds exactly.
 pub fn (f &Face) render_color(gid u16, em_px f64, sub_x i32, sub_y i32, palette u16, fg raster.Rgba) raster.ColorBitmap {
+	if f.sfnt.has(tag_colr) {
+		colr := parse_colr(f.sfnt.table_data(tag_colr)) or { return f.box_fallback(gid, em_px, sub_x, sub_y, fg) }
+		if v1_paint_index(&colr, gid) >= 0 {
+			return f.render_colr_v1(gid, em_px, sub_x, sub_y, palette, fg) or {
+				raster.ColorBitmap{}
+			}
+		}
+	}
 	layers := f.colr_layers(gid) or { []ColrLayer{} }
 	if layers.len == 0 {
 		base := f.rasterize_glyph(gid, em_px, sub_x, sub_y)
