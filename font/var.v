@@ -126,6 +126,14 @@ pub fn var_normalize_coords(axes []VariableAxis, coords []f64) ![]f64 {
 // identity warp. A table whose axis count disagrees with `fvar` is refused
 // rather than zipped: pairing one axis warp with another axis coordinates
 // reads the wrong warp for every coordinate.
+//
+// Both 1.0 and 2.0 tables are read. The v2 header carries the same uint16
+// axisCount at byte 6 and the same per-axis segment maps as v1; it adds two
+// uint32 offsets to a delta-set index map and an item variation store, which
+// let one axis warp depend on another. A v2 table whose two offsets are both
+// zero is a plain per-axis warp and is read exactly like v1. A v2 table with
+// either offset set is refused rather than read as if the cross-axis warp did
+// not exist (instancing that shape is the avar2 follow-up, see instancer.v).
 pub fn var_read_avar(avar []u8, axis_count int) ![][]AvarSegment {
 	if avar.len == 0 {
 		return [][]AvarSegment{}
@@ -134,8 +142,10 @@ pub fn var_read_avar(avar []u8, axis_count int) ![][]AvarSegment {
 	if !r.has(0, 8) {
 		return error('var: avar table too short (${avar.len} bytes)')
 	}
-	if r.u32_at(0) != 0x00010000 {
-		return error('var: unsupported avar version ${r.u32_at(0)}')
+	version := r.u32_at(0)
+	is_v2 := version == 0x00020000
+	if version != 0x00010000 && !is_v2 {
+		return error('var: unsupported avar version ${version}')
 	}
 	n := int(r.u16_at(6))
 	if n != axis_count {
@@ -161,6 +171,14 @@ pub fn var_read_avar(avar []u8, axis_count int) ![][]AvarSegment {
 			pos += 4
 		}
 		out[a] = segs
+	}
+	if is_v2 {
+		if !r.has(pos, 8) {
+			return error('var: avar2 tail (axis index map / var store offsets) truncated')
+		}
+		if r.u32_at(pos) != 0 || r.u32_at(pos + 4) != 0 {
+			return error('var: avar2 cross-axis mappings are not supported in this slice')
+		}
 	}
 	return out
 }
@@ -419,14 +437,25 @@ fn var_unpack_points(data []u8, at int, num_points int) !([]int, int, bool) {
 // var_skip_points advances past one packed point-number stream without
 // decoding it. Point runs use 7-bit counts and a 0x80 word flag (not the
 // delta stream's 6-bit count and 0x40/0xc0 width flags), so this is a
-// separate walk; it mirrors var_unpack_points run for run.
-fn var_skip_points(data []u8, at int, count int) !int {
-	if count == 0 {
-		return at
-	}
+// separate walk; it mirrors var_unpack_points run for run, INCLUDING the
+// one- or two-byte count that precedes the runs. A count of zero is the
+// shared "all points" encoding: one byte, no runs. Reading that byte as a
+// run header is what made inactive all-points tuples overrun the table.
+fn var_skip_points(data []u8, at int) !int {
 	r := new_reader(data)
-	mut pos := at
-	mut left := count
+	if !r.has(at, 1) {
+		return error('var: point count at ${at} outside table (${data.len} bytes)')
+	}
+	mut c := int(r.u8_at(at))
+	mut pos := at + 1
+	if c & 0x80 != 0 {
+		if !r.has(pos, 1) {
+			return error('var: two-byte point count overruns the table')
+		}
+		c = ((c & 0x7f) << 8) | int(r.u8_at(pos))
+		pos++
+	}
+	mut left := c
 	for left > 0 {
 		if !r.has(pos, 1) {
 			return error('var: point run header overruns the table')
@@ -898,7 +927,7 @@ pub fn var_gvar_deltas(gvar []u8, axis_tags []string, gid int, blended []f64, ba
 			// set is decoded with count=total, so it carries total numbers and
 			// total deltas; a shared one follows shared_all.
 			n_skip := if private_pts {
-				apos = var_skip_points(gvar, apos, total) or { return err }
+				apos = var_skip_points(gvar, apos) or { return err }
 				total
 			} else if shared_all {
 				total
