@@ -110,7 +110,7 @@ pipeline follows fontmake/AFDKO.
 | Graphite | blocked | Carrier committed (AwamiNastaliq) but no grengine-class reference in CI; HarfBuzz cannot shape Graphite |
 | Full TrueType bytecode interpreter | not started (scoped) | Carrier and hintref reference leg exist; the interpreter itself is a multi-slice VM (~3,000–4,900 lines). A toy opcode subset would not run the corpus `fpgm` library |
 | CID-keyed CFF subset/merge | blocked | No committable OFL CID face carrying `ROS`/`FDArray`/`FDSelect` |
-| IFT | blocked | No reference oracle: fontTools 4.66.1 `I_F_T_` is a stub, no hb-subset/fontations in CI |
+| IFT | partial, interoperability unproven | `font/ift.v` reads/writes the `IFT ` header and an `IFTP` format-1 patch dictionary and applies replace/add patches through the builder; pins are synthetic only. No published spec text for `IFTP` was found (W3C IFT uses a different wire layout; fontTools `I_F_T_` is a stub), so byte parity with a second implementation is **not claimed** — the layout is documented in the file for audit. Brotli/delta patches, removal bits, glyph-keyed patches and format 2+ mapping tables still refuse |
 | Nanoemoji equivalence | blocked | Nanoemoji not installed, no reference oracle; the writer is pinned to fontTools instead |
 | Variable CFF2 → gvar/VarStore | deferred | No VarStore writer and no oracle; CFF2 conversion is default-instance only |
 | COLR v1 clip boxes | deferred | No corpus carrier and no second renderer to pin the clip semantics |

@@ -580,6 +580,24 @@ sorted-output test reverses in-memory order and still matches them. Components,
 GLIF formats other than 2, designspace `<rules>`, v3/v4 `location` attributes
 and `yvalue` refuse with the reason. Glyphs-format I/O stays out (closed spec).
 
+### ift
+
+`import harfara.font`
+
+```v
+h := font.read_ift_header(data) or { panic(err) }
+patches := font.read_iftp(table) or { panic(err) }
+font.write_iftp(patches)                       // format 1, entries sorted by tag
+out := font.apply_ift_patches(font_bytes) or { panic(err) }
+```
+
+The row layout is documented in `font/ift.v` and pinned only with synthetic
+fixtures: no published normative text for `IFTP` was found and fontTools
+4.66.1's `I_F_T_` is a stub, so **interoperability is not claimed**. Only
+replace/add patches (flags 1/2) are applied; removal, brotli/delta patches,
+glyph-keyed patches, compatibility ids, `IFTX` and format 2+ mapping tables
+refuse with reasons.
+
 ### ucd
 
 `import harfara.ucd`
