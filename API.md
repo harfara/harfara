@@ -385,6 +385,20 @@ matches `fontTools.varLib.instancer.instantiateVariableFont(..., static=True)`
 at the pinned peak. Together with the earlier writers these build a font from
 parameters that loads through `shape.load_font_bytes`, maps codepoints,
 reports its family and exposes its axes and named instances.
+
+14.4b adds `instantiate_partial(font_bytes, axis_limits) ![]u8` with
+`AxisLimit{tag, coord}` (design units, one per axis to pin). Unnamed axes stay
+variable: fvar/avar keep only those axes, gvar tuples lose the pinned columns
+and have their deltas multiplied by the pinned tent scalar (fully instantiated
+tuples become always-on gain tuples), HVAR is dropped so advances come from
+gvar phantom deltas, and glyf/loca/hmtx are untouched. The result loads through
+`shape.load_font_bytes` with `is_variable()` true and `variable_axes()` listing
+the reduced space; pinning every axis folds to `instantiate_static`. Unknown
+tags, duplicate pins and out-of-range coordinates are refused. `var_read_avar`
+now reads avar 2.0 segment maps too: a v2 table with zero cross-axis offsets is
+a plain per-axis warp and is applied like v1; a v2 table with a nonzero axis
+index map or variation-store offset is refused (the cross-axis warp fold is a
+scoped follow-up).
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
 with `#` comments) compiled to GSUB and GPOS tables that `new_gsub` and
