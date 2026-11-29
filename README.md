@@ -799,7 +799,9 @@ font/ift.v        IFT header + IFTP format-1 patch read/write and guarded applic
 font/color_clip.v COLR v1 ClipList + ClipBox (static/var) writing, parsing and clipped rendering
 font/cursive.v    GPOS cursive attachment application (entry onto exit anchor), wired in layout/kern.v
 font/fea_contextpos.v FEA contextual `pos A' lookup L1 B;` → ChainContextPos format 3 with nested lookup
-subset/cid.v     CID-keyed CFF1 read, subset rebuild and directory merge (synthetic carrier, fontTools pins)
+font/graphite.v    Graphite table reader (Silf/Glat/Gloc/Feat/Sill, LZ4 blocks) with bounds guards
+font/graphite_shape.v narrow Graphite substitution/attachment pass; unsupported passes refuse with reasons
+subset/cid.v      CID-keyed CFF1 read, subset rebuild and directory merge (synthetic carrier, fontTools pins)
 font/textfont.v   text round-trip: sfnt container as canonical text and back, byte-identical
 font/textfont_parsed.v   14.1b parsed overlays: head/hhea/maxp/hmtx/OS/2/post/name/cmap (wave 1) and fvar/avar/gasp (wave 2) as begin/end blocks, fail-closed on rebuild mismatch
 font/autohint.v    14.8 internal autohinter: stem/blue-zone detection and monotone whole-pixel fitting for simple glyf outlines (Face.autohint_fit/box/rasterize)

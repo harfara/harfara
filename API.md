@@ -617,6 +617,27 @@ replace/add patches (flags 1/2) are applied; removal, brotli/delta patches,
 glyph-keyed patches, compatibility ids, `IFTX` and format 2+ mapping tables
 refuse with reasons.
 
+### Graphite
+
+`import harfara.font`
+
+```v
+gf := font.parse_graphite(f.sfnt) or { return }   // Silf/Glat/Gloc/Feat/Sill
+if gf.has_graphite() {
+	sh := font.new_shaper(gf)
+	slots := sh.shape_pass(1, gids) or { return } // narrow pass
+}
+```
+
+Parsing is bounds-checked and handles the LZ4-compressed blocks in the
+committed Awami face. The shaper covers a small VM (constants, arithmetic,
+`NEXT`/`COPY_NEXT`, `PUT_GLYPH`/`PUT_SUBS`, attributes, features) and resolves
+attachment into `GraphiteSlot.attached_to`. There is no grengine-class oracle
+in CI, so shaped output is self-consistent rather than reference-compared, and
+INSERT/DELETE/ASSOC, collision/kern, reverse, glyph-metric and unsupported
+constraint passes refuse with the opcode or reason. Full document shaping is
+not claimed.
+
 ### ucd
 
 `import harfara.ucd`
