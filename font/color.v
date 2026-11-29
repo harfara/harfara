@@ -491,7 +491,7 @@ pub fn (c &Colr) layers_for(gid u16) ![]ColrLayer {
 		}
 	}
 	if c.has_v1 {
-		return error('COLR: glyph ${gid} has only a v1 paint graph, which is refused: no v1 paint renderer in tree')
+		return error('COLR: glyph ${gid} has only a v1 paint graph, which has no v0 layers')
 	}
 	return []ColrLayer{}
 }
@@ -1454,7 +1454,47 @@ pub fn (f &Face) render_colr_v1(gid u16, em_px f64, sub_x i32, sub_y i32, palett
 	idx := colr.v1_paints[gid] or {
 		return error('COLR v1: glyph ${gid} has no paint graph')
 	}
+	// The extended painter (14.7b) owns the gradient, variable-colour and
+	// transform formats. A graph made only of the legacy 14.7a formats is
+	// still drawn here, so both readers stay authoritative for what they
+	// can prove. A refusal from the extended painter is a reason, not a
+	// signal to retry: a half-painted graph would be worse than none.
+	if f.has_extended_paints(idx) {
+		return f.render_colr_v1_paint(gid, em_px, sub_x, sub_y, palette, fg, 0)
+	}
 	return f.paint_v1(&colr, idx, em_px, sub_x, sub_y, palette, fg, 0)
+}
+
+// has_extended_paints reports whether the v1 graph at idx uses any paint the
+// 14.7a renderer refuses. One walk over the graph is enough; cycles are
+// bounded by the parser's node count and stop at an already-seen index.
+fn (f &Face) has_extended_paints(idx int) bool {
+	colr := parse_colr_paints(f.sfnt.table_data(tag_colr)) or { return false }
+	mut seen := []bool{len: colr.nodes.len}
+	mut stack := [idx]
+	for stack.len > 0 {
+		cur := stack.pop()
+		if cur < 0 || cur >= colr.nodes.len || seen[cur] {
+			continue
+		}
+		seen[cur] = true
+		node := colr.nodes[cur]
+		// 1/2/10/11 are the 14.7a formats its renderer can draw. Anything
+		// else needs the extended painter.
+		if node.format !in [u8(1), 2, 10, 11] {
+			return true
+		}
+		if node.child >= 0 {
+			stack << node.child
+		}
+		for li in 0 .. int(node.num_layers) {
+			li_at := int(node.first_layer) + li
+			if li_at >= 0 && li_at < colr.layers.len {
+				stack << colr.layers[li_at]
+			}
+		}
+	}
+	return false
 }
 
 // v1_paint_index answers the parsed paint index for gid, or -1 when the table

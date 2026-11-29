@@ -316,7 +316,7 @@ Caller-owned generics (no FONS types, no hidden atlas):
 | Quantize | `quantize_mono/gray2/gray4(src)`, `gamma_lut(contrast, gamma)`, `apply_lut(src, table)`, `blur_bitmap(src, radius)` |
 | Synth | `apply_synth(src, opt)`, `embolden_bitmap(src, strength_px)`, `oblique_bitmap(src, slant)` |
 | LCD | `to_lcd(src)`, `render_with_options(src, opt)` |
-| Color | `tint_bitmap(src, rgba)`, `composite_layers(layers)`, `flatten_alpha(src)` |
+| Color | `tint_bitmap(src, rgba)`, `composite_layers(layers)`, `flatten_alpha(src)`; `font.build_colr_v1_paint(bases, variation)`, `parse_colr_paints(data)` and `Face.render_colr_v1_paint(..., coord)` for extended COLR v1 (gradients, VarColor, transforms) |
 | Grid-fit | `grid_fit_bitmap(src)`, `grid_fit_bitmap_opt(src, opt)`, `fit_bitmap_to_box(src, box)` |
 | Stroke | `stroke_outline(xs, ys, on_curve, end_pts, opt)`, `stroke_open_polyline(xs, ys, opt)` |
 | Autohint | `font.default_auto_hint_options()`, `no_snap_auto_hint_options()`, `no_stem_snap_auto_hint_options()` + `Face.autohint_fit`, `Face.autohint_box`, `Face.autohint_rasterize` (14.8 internal hinter: detects stems and blue zones from the outline itself, remaps on/off-curve points together to whole pixels; deterministic, no ttfautohint dependency) |
