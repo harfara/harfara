@@ -62,7 +62,7 @@ Screen {
         }
 
         Rectangle { x: 8 y: root.height - 46 width: 154 height: 1 background: #334155 }
-        Label { text: "13 pages · shaped by HarfAra" x: 10 y: root.height - 38 width: 150 height: 14 color: #475569 font_size: 9 }
+        Label { text: "14 pages · shaped by HarfAra" x: 10 y: root.height - 38 width: 150 height: 14 color: #475569 font_size: 9 }
         Label { id: lib_info text: app.lib_info x: 10 y: root.height - 22 width: 150 height: 14 color: #64748B font_size: 9 }
     }
 
@@ -153,6 +153,21 @@ Screen {
                         y: item.y * app.preview_zoom
                         width: item.w * app.preview_zoom
                         height: item.h * app.preview_zoom
+                    }
+                }
+
+                Repeater {
+                    model: app.edit_hits
+                    key: item.id
+
+                    Button {
+                        text: ''
+                        opacity: 0
+                        on_tap: app.select_edit_point(item.id)
+                        x: item.x * app.preview_zoom
+                        y: item.y * app.preview_zoom
+                        width: 14 * app.preview_zoom
+                        height: 14 * app.preview_zoom
                     }
                 }
             }
@@ -285,6 +300,24 @@ Screen {
             Slider { id: text_g bind.value: app.text_g on_change: app.changed() x: 30 y: 1248 + app.content_h - 50 width: 224 height: 22 min: 0 max: 255 step: 1 value_track: true background: #FFFFFF value_track_color: #BFDBFE thumb_color: #2563EB thumb_size: 14 }
             Label { text: "B" x: 8 y: 1282 + app.content_h - 50 width: 20 height: 20 color: #475569 font_size: 11 }
             Slider { id: text_b bind.value: app.text_b on_change: app.changed() x: 30 y: 1282 + app.content_h - 50 width: 224 height: 22 min: 0 max: 255 step: 1 value_track: true background: #FFFFFF value_track_color: #BFDBFE thumb_color: #2563EB thumb_size: 14 }
+
+            Rectangle { x: 8 y: 1316 + app.content_h - 50 width: 246 height: 1 background: #E2E8F0 }
+            Label { text: "GLYPH EDITOR" x: 8 y: 1326 + app.content_h - 50 width: 240 height: 16 color: #94A3B8 font_size: 10 bold: true }
+            Label { text: "Glyph character" x: 8 y: 1350 + app.content_h - 50 width: 84 height: 20 color: #475569 font_size: 11 }
+            TextField { id: edit_glyph bind.text: app.edit_glyph on_submit: app.open_edit_glyph() x: 96 y: 1348 + app.content_h - 50 width: 158 height: 26 background: #F8FAFC corner_radius: 5 font_size: 11 }
+            Button { id: open_glyph text: "Open glyph" on_tap: app.open_edit_glyph() x: 8 y: 1382 + app.content_h - 50 width: 246 height: 26 background: #DBEAFE color: #1D4ED8 corner_radius: 5 font_size: 11 }
+            Label { id: edit_status text: app.edit_status x: 8 y: 1414 + app.content_h - 50 width: 246 height: 30 color: #166534 font_size: 10 }
+            Label { text: "Outline zoom" x: 8 y: 1448 + app.content_h - 50 width: 84 height: 20 color: #475569 font_size: 11 }
+            Slider { id: edit_zoom bind.value: app.edit_zoom on_change: app.changed() x: 96 y: 1446 + app.content_h - 50 width: 158 height: 24 min: 0.05 max: 1.5 step: 0.05 value_track: true background: #FFFFFF value_track_color: #BFDBFE thumb_color: #2563EB thumb_size: 14 }
+            Label { text: "Selected point" x: 8 y: 1484 + app.content_h - 50 width: 84 height: 20 color: #475569 font_size: 11 }
+            Button { id: prev_point text: "Prev" on_tap: app.prev_edit_point() x: 96 y: 1482 + app.content_h - 50 width: 70 height: 26 background: #E2E8F0 color: #1E293B corner_radius: 5 font_size: 11 }
+            Button { id: next_point text: "Next" on_tap: app.next_edit_point() x: 174 y: 1482 + app.content_h - 50 width: 80 height: 26 background: #E2E8F0 color: #1E293B corner_radius: 5 font_size: 11 }
+            Label { text: "Point X" x: 8 y: 1516 + app.content_h - 50 width: 84 height: 20 color: #475569 font_size: 11 }
+            Slider { id: edit_x bind.value: app.edit_x on_change: app.drag_edit_point() x: 96 y: 1514 + app.content_h - 50 width: 158 height: 24 min: -600 max: 3000 step: 1 value_track: true background: #FFFFFF value_track_color: #BFDBFE thumb_color: #2563EB thumb_size: 14 }
+            Label { text: "Point Y" x: 8 y: 1548 + app.content_h - 50 width: 84 height: 20 color: #475569 font_size: 11 }
+            Slider { id: edit_y bind.value: app.edit_y on_change: app.drag_edit_point() x: 96 y: 1546 + app.content_h - 50 width: 158 height: 24 min: -600 max: 3000 step: 1 value_track: true background: #FFFFFF value_track_color: #BFDBFE thumb_color: #2563EB thumb_size: 14 }
+            Button { id: toggle_curve text: "Toggle on/off-curve" on_tap: app.toggle_edit_curve() x: 8 y: 1580 + app.content_h - 50 width: 246 height: 26 background: #E2E8F0 color: #1E293B corner_radius: 5 font_size: 11 }
+            Button { id: apply_edit text: "Rebuild + load font" on_tap: app.apply_edit() x: 8 y: 1614 + app.content_h - 50 width: 246 height: 26 background: #FEF3C7 color: #92400E corner_radius: 5 font_size: 11 }
         }
     }
 }

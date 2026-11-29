@@ -20,6 +20,7 @@ pub enum PageID {
 	vertical
 	raster
 	emoji
+	glyph_edit
 }
 
 pub const page_names = [
@@ -35,7 +36,8 @@ pub const page_names = [
 	'Align & spacing'
 	'Vertical text'
 	'Raster / subset'
-	'Emoji & variation',
+	'Emoji & variation'
+	'Glyph editor',
 ]
 
 pub const page_descs = [
@@ -51,7 +53,8 @@ pub const page_descs = [
 	'Left, center, right, justify; letter and word spacing'
 	'One vertical column and its length'
 	'Coverage bitmap, subpixel offsets and a font subset'
-	'Variation selectors, text versus emoji glyphs',
+	'Variation selectors, text versus emoji glyphs'
+	'Drag a point, flip on-curve, rebuild the font',
 ]
 
 pub const dir_names = ['LTR', 'RTL', 'Auto']
@@ -189,6 +192,13 @@ pub fn defaults(pid PageID) Params {
 			p.text = '✌️ ☺ ❤️ 👍 😀'
 			p.font = font_index('seguiemj.ttf')
 			p.em = 56
+		}
+		.glyph_edit {
+			// FiraCode's Latin glyphs are simple TrueType outlines with
+			// readable point counts, so the editor has handles to show.
+			p.text = 'A'
+			p.font = font_index('FiraCode-Variable.ttf')
+			p.em = 48
 		}
 	}
 	return p
@@ -587,4 +597,86 @@ fn sample_emoji(app &App) string {
 		return '${missing} codepoint(s) have no glyph in this face (.notdef box): pick seguiemj.ttf | ${report}'
 	}
 	return 'base/emoji gids: ${report} | ${line.glyphs.len} glyphs from ${rs.len} codepoints: VS draws nothing'
+}
+
+// sample_glyph_edit paints the editable outline: a contour polygon in ink,
+// handle lines from off-curve points, filled squares for on-curve points and
+// hollow squares for control points. It also records each point's canvas pixel
+// so render() can place the clickable hotspot over the same spot.
+fn sample_glyph_edit(app &App, mut screen []PointHit) string {
+	pts := app.edit_outline.points
+	screen.clear()
+	if pts.len == 0 {
+		return 'no editable points: add a font with TrueType glyf outlines'
+	}
+	mut x_min := pts[0].x
+	mut x_max := x_min
+	mut y_min := pts[0].y
+	mut y_max := y_min
+	for pt in pts {
+		if pt.x < x_min {
+			x_min = pt.x
+		}
+		if pt.x > x_max {
+			x_max = pt.x
+		}
+		if pt.y < y_min {
+			y_min = pt.y
+		}
+		if pt.y > y_max {
+			y_max = pt.y
+		}
+	}
+	mut scale := app.edit_zoom
+	if scale <= 0 {
+		scale = 0.05
+	}
+	origin_x := stage_w / 2 - int(f64(x_min + x_max) / 2.0 * scale)
+	origin_y := stage_h / 2 + int(f64(y_min + y_max) / 2.0 * scale)
+	mut px := []int{cap: pts.len}
+	mut py := []int{cap: pts.len}
+	for pt in pts {
+		x := origin_x + int(f64(pt.x) * scale)
+		y := origin_y - int(f64(pt.y) * scale)
+		px << x
+		py << y
+		screen << PointHit{ id: screen.len, x: x, y: y }
+	}
+	app.canvas.hline(origin_y, 20, stage_w - 20, guide)
+	mut begin := 0
+	for end in app.edit_outline.end_pts {
+		if end >= pts.len || end < begin {
+			break
+		}
+		for i in begin .. end {
+			app.canvas.line(px[i], py[i], px[i + 1], py[i + 1], ink)
+		}
+		app.canvas.line(px[end], py[end], px[begin], py[begin], ink)
+		for i in begin .. end + 1 {
+			if pts[i].on_curve {
+				continue
+			}
+			prev := if i > begin { i - 1 } else { end }
+			next := if i < end { i + 1 } else { begin }
+			app.canvas.line(px[i], py[i], px[prev], py[prev], guide)
+			app.canvas.line(px[i], py[i], px[next], py[next], guide)
+		}
+		begin = end + 1
+	}
+	for i, pt in pts {
+		if i == app.edit_point {
+			app.canvas.outline(px[i] - 6, py[i] - 6, 13, 13, accent)
+		} else if pt.on_curve {
+			app.canvas.rect(px[i] - 3, py[i] - 3, 7, 7, ink)
+		} else {
+			app.canvas.outline(px[i] - 3, py[i] - 3, 7, 7, warn)
+		}
+	}
+	mut off := 0
+	for pt in pts {
+		if !pt.on_curve {
+			off++
+		}
+	}
+	return 'gid=${app.edit_outline.gid}  points=${pts.len} (${off} off-curve)  contours=${app.edit_outline.end_pts.len}  zoom=${scale:.2f}'
 }

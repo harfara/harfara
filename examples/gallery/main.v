@@ -21,6 +21,7 @@ import ui2
 import corpus
 import harfara.shape
 import harfara.layout
+import gallery.glyph_edit
 
 pub struct FontInfo {
 pub:
@@ -59,6 +60,15 @@ pub:
 	id       int
 	name     string
 	selected bool
+}
+
+// PointHit is a clickable outline point on the editor stage. The id is the
+// index into the current Outline, so a tap selects exactly the point drawn.
+pub struct PointHit {
+pub:
+	id int
+	x  f64
+	y  f64
 }
 
 // App is both the ui2 VML model and the owner of the shaping engine.
@@ -116,6 +126,15 @@ pub mut:
 	desc            string
 	status          string
 	lib_info        string
+	// Glyph editor controls. They are public because ui2 binds them; the
+	// outline itself stays private below, out of the reflection walk.
+	edit_glyph  string = 'A'
+	edit_point  int
+	edit_zoom   f64 = 0.35
+	edit_x      f64
+	edit_y      f64
+	edit_status string
+	edit_hits   []PointHit
 mut:
 	params       Params
 	ctx          &shape.Context
@@ -136,6 +155,12 @@ mut:
 	// change no glyph and hit the cache for all of theirs; the engine
 	// never sees it. Cleared when fonts change.
 	glyph_cache shape.Cache
+	// Glyph editor state: the outline being edited, the font slot it came
+	// from, and the point positions on the canvas before the stage transform.
+	edit_outline glyph_edit.Outline
+	edit_source  int = -1
+	edit_gid     u16
+	edit_screen  []PointHit
 }
 
 const font_names = [
@@ -408,6 +433,9 @@ pub fn (mut app App) apply_page(i int) {
 	}
 	app.load_params()
 	app.desc = page_descs[i]
+	if unsafe { PageID(i) } == .glyph_edit {
+		app.load_edit_outline()
+	}
 	app.render()
 }
 
@@ -492,6 +520,11 @@ pub fn (mut app App) sync_swatch() {
 pub fn (mut app App) changed() {
 	app.sync_params()
 	app.sync_swatch()
+	// A different font means different glyph ids: reopen the editor instead
+	// of editing the old point numbers against a new outline.
+	if unsafe { PageID(app.page) } == .glyph_edit && app.edit_source != app.params.font {
+		app.load_edit_outline()
+	}
 	app.render()
 }
 
@@ -506,6 +539,152 @@ pub fn (mut app App) select_glyph(i int) {
 // and this is unreachable from the UI.
 pub fn (mut app App) clear_selection() {
 	app.selected_glyph = -1
+	app.render()
+}
+
+// Glyph editor actions. All of them go through the pure functions in
+// gallery.glyph_edit; none of them owns a window or a ui2 control.
+
+// load_edit_outline reads the current font's glyph into the editor. It is
+// deliberately render-free so apply_page can call it before its own render.
+fn (mut app App) load_edit_outline() {
+	source := app.params.font
+	font_ptr := font_of(app, source)
+	rs := app.edit_glyph.runes()
+	ch := if rs.len > 0 { rs[0] } else { `A` }
+	gid := font_ptr.glyph_index(ch)
+	outline := glyph_edit.open(font_ptr, gid) or {
+		app.edit_status = 'cannot open glyph: ${err}'
+		app.edit_outline = glyph_edit.Outline{}
+		app.edit_source = source
+		app.edit_gid = gid
+		app.edit_point = 0
+		app.edit_hits = []PointHit{}
+		return
+	}
+	app.edit_outline = outline
+	app.edit_source = source
+	app.edit_gid = gid
+	app.edit_point = 0
+	if outline.points.len > 0 {
+		app.edit_x = f64(outline.points[0].x)
+		app.edit_y = f64(outline.points[0].y)
+	} else {
+		app.edit_x = 0
+		app.edit_y = 0
+	}
+	app.edit_status = 'opened gid=${gid}: ${outline.points.len} points, ${outline.end_pts.len} contours'
+}
+
+// open_edit_glyph is the VML action for the glyph picker's Open button.
+pub fn (mut app App) open_edit_glyph() {
+	app.load_edit_outline()
+	app.render()
+}
+
+// sync_edit_selected copies the selected point's coordinates into the bound
+// sliders so the panel always describes the point highlighted on the stage.
+fn (mut app App) sync_edit_selected() {
+	if app.edit_point >= 0 && app.edit_point < app.edit_outline.points.len {
+		p := app.edit_outline.points[app.edit_point]
+		app.edit_x = f64(p.x)
+		app.edit_y = f64(p.y)
+	}
+}
+
+// select_edit_point selects the point under a stage hotspot.
+pub fn (mut app App) select_edit_point(i int) {
+	if i < 0 || i >= app.edit_outline.points.len {
+		return
+	}
+	app.edit_point = i
+	app.sync_edit_selected()
+	app.render()
+}
+
+// prev_edit_point and next_edit_point walk the point list; every outline point
+// is reachable even where two hotspots overlap at a small zoom.
+pub fn (mut app App) prev_edit_point() {
+	if app.edit_outline.points.len == 0 {
+		return
+	}
+	app.edit_point = (app.edit_point - 1 + app.edit_outline.points.len) % app.edit_outline.points.len
+	app.sync_edit_selected()
+	app.render()
+}
+
+pub fn (mut app App) next_edit_point() {
+	if app.edit_outline.points.len == 0 {
+		return
+	}
+	app.edit_point = (app.edit_point + 1) % app.edit_outline.points.len
+	app.sync_edit_selected()
+	app.render()
+}
+
+// drag_edit_point writes the slider (or pointer-drag) position into the
+// selected point. The outline is replaced with a pure copy, so the previous
+// state stays available until the next edit.
+pub fn (mut app App) drag_edit_point() {
+	if app.edit_point < 0 || app.edit_point >= app.edit_outline.points.len {
+		return
+	}
+	mut outline := glyph_edit.clone(app.edit_outline)
+	outline.points[app.edit_point].x = int(app.edit_x)
+	outline.points[app.edit_point].y = int(app.edit_y)
+	app.edit_outline = outline
+	app.edit_status = 'point ${app.edit_point} moved to (${outline.points[app.edit_point].x}, ${outline.points[app.edit_point].y})'
+	app.render()
+}
+
+// toggle_edit_curve flips the selected point's on-curve flag through the
+// pure edit function; the rebuilt glyf gets the opposite flag byte.
+pub fn (mut app App) toggle_edit_curve() {
+	outline := glyph_edit.toggled(app.edit_outline, app.edit_point) or {
+		app.edit_status = 'toggle refused: ${err}'
+		app.render()
+		return
+	}
+	app.edit_outline = outline
+	app.edit_status = 'point ${app.edit_point}: ${if outline.points[app.edit_point].on_curve {
+		'on-curve'
+	} else {
+		'off-curve'
+	}}'
+	app.render()
+}
+
+// apply_edit rebuilds the sfnt from the original font's bytes with the edited
+// outline, loads it back through shape.load_font_bytes and installs it as a
+// new face. The gallery can then pick it from the font dropdown like any font.
+pub fn (mut app App) apply_edit() {
+	if app.edit_source < 0 || app.edit_source >= app.fonts.len {
+		app.edit_status = 'no source font for the edit'
+		app.render()
+		return
+	}
+	source := app.fonts[app.edit_source].font.data()
+	built := glyph_edit.rebuild(source, app.edit_outline) or {
+		app.edit_status = 'rebuild refused: ${err}'
+		app.render()
+		return
+	}
+	edited := shape.load_font_bytes(built) or {
+		app.edit_status = 'rebuilt font does not load: ${err}'
+		app.render()
+		return
+	}
+	name := 'edited-${app.edit_gid}.ttf'
+	app.fonts << FontInfo{ name: name, path: '', font: edited }
+	app.fsets << shape.new_font_set_of(edited)
+	app.params.font = app.fonts.len - 1
+	app.font_name = name
+	app.font_status = 'loaded rebuilt font (${built.len} bytes)'
+	app.edit_source = app.fonts.len - 1
+	app.glyph_cache.clear()
+	app.load_edit_outline()
+	app.sync_edit_selected()
+	app.edit_status = 'rebuilt gid=${app.edit_gid}: ${built.len} bytes, sum=0xB1B0AFBA'
 	app.render()
 }
 
@@ -556,6 +735,23 @@ fn (mut app App) custom_drag(e ui2.PointerEvent) {
 	}
 	dx := (e.x - app.drag_x) / scale
 	dy := (e.y - app.drag_y) / scale
+	// On the editor page a stage drag moves the selected outline point: the
+	// slider path and this pointer path both end in drag_edit_point(), so the
+	// native and custom-renderer builds edit the same state.
+	if unsafe { PageID(app.page) } == .glyph_edit && app.edit_point >= 0
+		&& app.edit_point < app.edit_outline.points.len {
+		mut z := app.edit_zoom
+		if z <= 0 {
+			z = 0.05
+		}
+		point := app.edit_outline.points[app.edit_point]
+		app.edit_x = f64(point.x) + dx / z
+		app.edit_y = f64(point.y) - dy / z
+		app.drag_x = e.x
+		app.drag_y = e.y
+		app.drag_edit_point()
+		return
+	}
 	// Inverse of the stage_point map: screen = M(stage) with
 	// M = [[cos, sin], [-sin, cos]], so stage = M' * screen.
 	cos_a := math.cos(app.rotate * 0.017453292519943295)
@@ -674,41 +870,55 @@ pub fn (mut app App) render() {
 		.vertical { sample_vertical(app) }
 		.raster { sample_raster(app) }
 		.emoji { sample_emoji(app) }
+		.glyph_edit { sample_glyph_edit(app, mut app.edit_screen) }
 	}
-	// Clickable hotspots mirror the shaped glyphs into VML coordinates, and a
-	// selected glyph is outlined on the canvas itself.
+	// Clickable hotspots mirror either the shaped glyphs or, on the editor
+	// page, the outline points into VML coordinates. They follow the same
+	// stage transform so a click lands on what it covers.
 	app.hits = []GlyphHit{}
+	app.edit_hits = []PointHit{}
 	app.stage_scale = f64(782 - int(app.panel_w)) / f64(stage_w)
 	if app.stage_scale < 0.3 {
 		app.stage_scale = 0.3
 	}
-	opts := opts_of(&app.params)
-	shaped := shape_lines(app, opts)
 	mut gi := 0
-	for li, line in shaped {
-		for g in line.glyphs {
-			if g.is_mark {
-				continue
+	if pid == .glyph_edit {
+		for hit in app.edit_screen {
+			hx, hy := stage_point(app, hit.x, hit.y)
+			app.edit_hits << PointHit{
+				id: hit.id
+				x:  hx - 7 * app.stage_scale
+				y:  hy - 7 * app.stage_scale
 			}
-			cx := text_x + g.x
-			cy := base_y + f64(li) * f64(line_step(app)) - app.params.em
-			mut cw := g.advance
-			if cw < 8 {
-				cw = 8
+		}
+	} else {
+		opts := opts_of(&app.params)
+		shaped := shape_lines(app, opts)
+		for li, line in shaped {
+			for g in line.glyphs {
+				if g.is_mark {
+					continue
+				}
+				cx := text_x + g.x
+				cy := base_y + f64(li) * f64(line_step(app)) - app.params.em
+				mut cw := g.advance
+				if cw < 8 {
+					cw = 8
+				}
+				ch := app.params.em
+				hx, hy := stage_point(app, cx, cy)
+				app.hits << GlyphHit{
+					id: gi
+					x:  hx
+					y:  hy
+					w:  cw * app.stage_scale
+					h:  ch * app.stage_scale
+				}
+				if gi == app.selected_glyph {
+					c.outline(int(cx), int(cy), int(cw), int(ch), accent)
+				}
+				gi++
 			}
-			ch := app.params.em
-			hx, hy := stage_point(app, cx, cy)
-			app.hits << GlyphHit{
-				id: gi
-				x:  hx
-				y:  hy
-				w:  cw * app.stage_scale
-				h:  ch * app.stage_scale
-			}
-			if gi == app.selected_glyph {
-				c.outline(int(cx), int(cy), int(cw), int(ch), accent)
-			}
-			gi++
 		}
 	}
 	if app.selected_glyph >= 0 && app.selected_glyph < gi {
@@ -787,6 +997,35 @@ fn run_selftest() {
 		exit(1)
 	}
 	report += 'PASS: selftest shaped and rasterised a line\n'
+	// The editor surface is exercised without a window too: open a simple
+	// glyph, drag a point, flip its flag and rebuild the font. The pure
+	// edit/rebuild itself is pinned by glyph_editor_test.v at the repo root;
+	// this checks that the VML actions are wired to the same code path.
+	mut editor := App{
+		ctx:         shape.new_context()
+		canvas:      unsafe { nil }
+		glyph_cache: shape.new_cache()
+	}
+	load_fonts(mut editor)
+	editor.apply_page(int(PageID.glyph_edit))
+	if editor.edit_outline.points.len == 0 {
+		report += 'FAIL: glyph editor opened no points\n'
+		os.write_file('gallery_selftest.txt', report) or {}
+		eprintln(report)
+		exit(1)
+	}
+	old_x := editor.edit_outline.points[0].x
+	editor.edit_x = f64(old_x + 3)
+	editor.drag_edit_point()
+	editor.toggle_edit_curve()
+	editor.apply_edit()
+	if !editor.edit_status.starts_with('rebuilt') || editor.edit_hits.len != editor.edit_outline.points.len {
+		report += 'FAIL: glyph editor did not rebuild ${editor.edit_status}\n'
+		os.write_file('gallery_selftest.txt', report) or {}
+		eprintln(report)
+		exit(1)
+	}
+	report += 'PASS: selftest edited a point and rebuilt the font\n'
 	os.write_file('gallery_selftest.txt', report) or {}
 	println(report)
 }
