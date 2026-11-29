@@ -119,7 +119,7 @@ pipeline follows fontmake/AFDKO.
 | WOFF2 write | landed | `font.woff2_write(data)` emits a WOFF2 with the 7-substream glyf transform for non-variable TrueType and null transforms elsewhere; fontTools 4.66.1 decompresses every committed font with identical outlines, metrics and cmap; hmtx stays byte-exact and untransformed |
 | Glyphs-format I/O | refused | Closed spec; UFO/designspace are the source formats |
 | Full authoring toolchain | narrow tool landed; broad scope out of scope | `tools/buildfont.v` turns designspace v5 + UFO v3 + one FEA file into a checksummed static sfnt (single default master, simple outlines, head/maxp/hhea/hmtx/cmap/name/glyf/loca + GSUB/GPOS when rules exist), pinned by load/map/name/checksum/textfont symmetry. No variable/interpolation, composites, extra layers, hinting or OS/2/post/GDEF — fontmake/AFDKO-class authoring is not a goal |
-| WASM | spike, not committed | No target need; byte reader is endian-clean by construction |
+| WASM | blocked by toolchain | V `a2ef86b -b wasm` cannot compile the font/text module: `shape/font.v:35:13 unknown function os.read_bytes` (also `time.sys_mono_now`, `stbtt_*` and `free` have no wasm definitions; `-os wasi/browser` are ABI aliases only). Runtimes exist and a pure 2,236-byte wasm probe runs under V's built-in runtime and Node, but no HarfAra artifact was produced. Reproducible with `tools/wasm_check.v`; the test skips loudly and is listed in `testdata/blocked.txt` |
 | C ABI | removed | Pure-V module decision: a second API, test and distribution surface paid no engine gain |
 
 ## Decisions that bind future work

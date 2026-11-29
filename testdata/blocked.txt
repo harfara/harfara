@@ -3,15 +3,15 @@
 # Every line is "path: reason". A comment line or a blank line is dropped by tools/run_tests.v, so a reason
 # is never optional: this is not allowed to become a bare list of exempt paths.
 #
-# A file is listed here only when it reads a font from an absolute path outside this repository and this
-# repository may not edit it. A list is the honest alternative to a runner that quietly reclassifies every
-# red result as an environment problem. The suite prints these files and their reasons on every run, so the
-# exemption cannot be forgotten, and a file that is missing a font for a new reason is not on this list and
-# fails the run.
+# A file is listed here only when it cannot run here for a reason outside this repository's control: it reads a font from an absolute path outside this repository that this repository may not edit, or the toolchain cannot compile it at all. A list is the honest alternative to a runner that quietly reclassifies every red result as an environment problem. The suite prints these files and their reasons on every run, so the exemption cannot be forgotten, and a file that is missing a font for a new reason is not on this list and fails the run.
 #
 # Delete a line when the file it names reads its fonts from testdata/fonts, or when it skips itself with a
 # printed reason. Nothing else removes an entry.
 #
 # On 2026-10-13 this list was emptied. `linebreak_test.v` was the last entry — it loaded Segoe UI from an
 # absolute path — and its `wrap_font` now reads Amiri from the corpus with the same resolution order every
-# other test file uses and a printed skip when the host has neither. Nothing is blocked on any platform.
+# other test file uses and a printed skip when the host has neither. Nothing was blocked on any platform at
+# that date.
+#
+# 2026-11-30: a compiler-capability block, not a missing font.
+wasm_test.v: V a2ef86b's `-b wasm` backend cannot compile the font/text module: shape\font.v:35:13: error: unknown function: os.read_bytes . (also time.sys_mono_now, stbtt_* and free have no wasm definitions; -os wasi/browser are ABI aliases only)
