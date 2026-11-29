@@ -30,10 +30,11 @@ module font
 // bytes; every corpus font is self-consistent, so every corpus font is
 // byte-symmetric.
 //
-// Parsed overlays (14.1b wave 1) follow the table lines: `begin TAG ... end
-// TAG` blocks for head, hhea, maxp, hmtx, OS/2, post, name and cmap, in
-// directory order, each rebuilding to its raw bytes or refusing the load.
-// See font/textfont_parsed.v for the block syntax and the fail-closed rules.
+// Parsed overlays (14.1b waves 1 and 2) follow the table lines: `begin TAG ...
+// end TAG` blocks for head, hhea, maxp, hmtx, OS/2, post, name, cmap, fvar,
+// avar and gasp, in directory order, each rebuilding to its raw bytes or
+// refusing the load. See font/textfont_parsed.v for the block syntax and the
+// fail-closed rules.
 //
 // Refused with the reason: TTC collections (dumping the first member would
 // silently drop the rest), WOFF1/WOFF2 (unwrap with woff_to_sfnt first),
@@ -52,9 +53,8 @@ const textfont_max_bytes = 64 << 20
 const textfont_max_tables = 256
 
 // textfont_dump renders the sfnt container in data as textfont text. Every
-// table travels as raw bytes, and wave 1 tables (head, hhea, maxp, hmtx,
-// OS/2, post, name, cmap) additionally travel as parsed `begin`/`end` blocks
-// grouped after all table lines, in directory order.
+// table travels as raw bytes, and the parsed tables additionally travel as
+// `begin`/`end` blocks grouped after all table lines, in directory order.
 pub fn textfont_dump(data []u8) !string {
 	if data.len > textfont_max_bytes {
 		return error('textfont: file is ${data.len} bytes, over the ${textfont_max_bytes} limit')
