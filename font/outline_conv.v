@@ -97,9 +97,9 @@ fn oc_contour(o &GlyfOutline, begin int, end int) ![]CffOp {
 	mut ring := []OcPt{cap: count * 2}
 	for i in 0 .. count {
 		a := begin + i
-		bIdx := begin + (i + 1) % count
+		b_idx := begin + (i + 1) % count
 		pa := OcPt{ x: f64(o.xs[a]), y: f64(o.ys[a]), on: o.on_curve[a] }
-		pb := OcPt{ x: f64(o.xs[bIdx]), y: f64(o.ys[bIdx]), on: o.on_curve[bIdx] }
+		pb := OcPt{ x: f64(o.xs[b_idx]), y: f64(o.ys[b_idx]), on: o.on_curve[b_idx] }
 		ring << pa
 		if !pa.on && !pb.on {
 			ring << OcPt{ x: (pa.x + pb.x) / 2.0, y: (pa.y + pb.y) / 2.0, on: true }
