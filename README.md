@@ -844,6 +844,19 @@ ucd/            module harfara.ucd: tables.v (decode once into Properties),
 ucd/ucd_names.v codepoint names, front coded: the suffixes and the shared prefix lengths
 ```
 
+The CLI tools are in `tools/`. `tools/buildfont.v` is the narrow source→font
+authoring path:
+
+```sh
+v run tools/buildfont.v <sources.designspace> <features.fea|-> <out.ttf>
+```
+
+`-` means no features. It reads a designspace v5 with one default master and
+its UFO v3 layers, compiles GSUB/GPOS only when the FEA has matching rules,
+and verifies the whole-file checksum before writing. Variable/interpolated
+fonts, composites, extra layers, hinting and `OS/2`/`post`/`GDEF` are out of
+scope; unsupported source constructs refuse with reasons.
+
 The tools are in `tools/`, the examples in `examples/`, and `ucd/` holds the Unicode Character Database
 files that are redistributed here. See `LICENSE` for which licence covers what.
 

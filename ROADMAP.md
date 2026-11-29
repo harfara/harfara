@@ -118,7 +118,7 @@ pipeline follows fontmake/AFDKO.
 | 14.3g GPOS contextual `pos …' …` | landed | `compile_fea_contextpos` emits ChainContextPos format 3 with a nested lookup; fontTools/HB pins, one-rule edit and deletion; `compile_fea` keeps refusing it so the two compilers cannot be confused |
 | WOFF2 write | landed | `font.woff2_write(data)` emits a WOFF2 with the 7-substream glyf transform for non-variable TrueType and null transforms elsewhere; fontTools 4.66.1 decompresses every committed font with identical outlines, metrics and cmap; hmtx stays byte-exact and untransformed |
 | Glyphs-format I/O | refused | Closed spec; UFO/designspace are the source formats |
-| Full authoring toolchain | out of scope | Narrow writers and a round-trip exist; fontmake/AFDKO-class authoring is not a goal |
+| Full authoring toolchain | narrow tool landed; broad scope out of scope | `tools/buildfont.v` turns designspace v5 + UFO v3 + one FEA file into a checksummed static sfnt (single default master, simple outlines, head/maxp/hhea/hmtx/cmap/name/glyf/loca + GSUB/GPOS when rules exist), pinned by load/map/name/checksum/textfont symmetry. No variable/interpolation, composites, extra layers, hinting or OS/2/post/GDEF — fontmake/AFDKO-class authoring is not a goal |
 | WASM | spike, not committed | No target need; byte reader is endian-clean by construction |
 | C ABI | removed | Pure-V module decision: a second API, test and distribution surface paid no engine gain |
 

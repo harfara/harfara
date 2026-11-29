@@ -651,6 +651,20 @@ INSERT/DELETE/ASSOC, collision/kern, reverse, glyph-metric and unsupported
 constraint passes refuse with the opcode or reason. Full document shaping is
 not claimed.
 
+### Sources-to-font CLI
+
+`tools/buildfont.v` is a CLI, not a new public API:
+
+```sh
+v run tools/buildfont.v <sources.designspace> <features.fea|-> <out.ttf>
+```
+
+One default UFO master, simple GLIF 2 outlines, one FEA rule kind per file;
+it emits `head`/`maxp`/`hhea`/`hmtx`/`cmap4`/`name`/`glyf`/`loca` and GSUB/GPOS
+only when rules exist, with a verified whole-file checksum. Refusals name the
+unsupported source construct. No interpolation, composites, variable fonts or
+hinting.
+
 ### ucd
 
 `import harfara.ucd`
