@@ -410,9 +410,21 @@ then C1 = P0 + 2/3(Q-P0) and C2 = P1 + 2/3(Q-P1), rounded with `var_ot_round`),
 no width operand), `cff_write_index(entries) ![]u8`, `cff_dict_int(out, v) !`
 and `build_cff_table(outlines, num_glyphs, ps_name) ![]u8` (CFF 1.0, one Name
 entry, one Top DICT with CharStrings/charset/Private, empty String and Global
-Subrs INDEXes, format-0 charset, nominalWidthX = defaultWidthX = 0). The
-reverse direction (CFF → glyf) belongs to 14.5b; CFF2 conversion is deferred —
-there is no VarStore writer to carry variable outlines into CFF2.
+Subrs INDEXes, format-0 charset, nominalWidthX = defaultWidthX = 0).
+14.5b adds the reverse direction in the same file:
+`cff_to_glyf(font_bytes) ![]u8` accepts a non-CID CFF1 font or a CFF2 font at
+its default instance, reads every CharString through the CFF/CFF2 reader, and
+rebuilds a `0x00010000` sfnt with head/hhea/maxp(1.0)/hmtx/cmap/name/glyf/loca.
+Glyph ids, advances, cmap and names are preserved; short loca is used when all
+byte offsets fit and long loca otherwise. Its public helpers are
+`cubic_to_quad(&CffOutline, max_err) !GlyfOutline` (a port of fontTools' cu2qu
+fitter, one cubic → n quadratics at one design unit by default, implied
+on-curve midpoints left implicit), `cq_curve_to_quad(c []CqVec, max_err) ![]CqVec`
+(the unrounded fit), `write_simple_glyph(&GlyfOutline) ![]u8`, and
+`build_glyf_loca(glyphs) !([]u8, []u8, bool)` (padded bodies, offsets and the
+loca format). CID-keyed CFF, TrueType input and malformed outlines are refused;
+variable CFF2 instances stay out of scope because there is no VarStore/gvar
+writer to carry them.
 
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
