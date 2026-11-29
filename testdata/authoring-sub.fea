@@ -1,0 +1,3 @@
+languagesystem DFLT dflt;
+lookup AuthorSwap { sub A by B; } AuthorSwap;
+feature calt { lookup AuthorSwap; } calt;
