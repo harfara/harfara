@@ -1800,7 +1800,7 @@ fn textfont_cmap_f14_build(fields []string, mut cur TextfontCursor) ![]u8 {
 			n := def_counts[def_seen]
 			def_seen++
 			textfont_w32(mut out, u32(n))
-			for r in 0 .. n {
+			for _ in 0 .. n {
 				cp := def_ranges[def_rpos]
 				ln := def_lens[def_rpos]
 				def_rpos++
@@ -1813,7 +1813,7 @@ fn textfont_cmap_f14_build(fields []string, mut cur TextfontCursor) ![]u8 {
 			n := map_counts[map_seen]
 			map_seen++
 			textfont_w32(mut out, u32(n))
-			for r in 0 .. n {
+			for _ in 0 .. n {
 				base := map_bases[map_rpos]
 				gid := map_gids[map_rpos]
 				map_rpos++
