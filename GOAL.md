@@ -27,10 +27,11 @@ is a part with no claim.
 | `harfara.inspect` | fontTools introspection (read side) | The inspection API on `shape.Font` in `shape/inspect.v`, not a separate part: eighteen `Font` methods, and a thin `inspect/` of free functions would cycle `shape` → `inspect` → `shape` through the return type. |
 | `harfara.subset` | fontTools subsetter | `subset/` behind `subset_font(font, seed)` with `tools/subset.v` as the CLI; glyf and CFF rebuilds landed (verbatim keep, CFF2/CID refused with the reason). The separate CFF2 reader (`font/cff2.v`) reads outlines but cannot be subset yet. `Font.data()` returns the parsed bytes; the closure rebuilds and the tool verifies by reloading. |
 | providers | fontconfig / Core Text / DirectWrite | Per-OS font lookup, optional, never linked by default. Linux (fontconfig) resolves a family and reports the matched family beside the path, plus ranked sort with charset/language coverage (8.8); Core Text and DirectWrite are Phase 7.8, each pinned on its own OS and answering none elsewhere. |
+| `harfara.sources` | UFO/designspace source I/O | Leaf with no harfara imports: UFO v3 fontinfo/layers/GLIF and designspace v5 axes/sources/instances, through a canonical sorted-attribute XML writer. Glyphs format stays out (closed spec). |
 
-Dependencies run one way: `layout` → `shape` → `font` → `ucd`, with `raster` a
-leaf below `font`; nothing depends upward. A part never imports a tool, and no
-tool is imported.
+Dependencies run one way: `layout` → `shape` → `font` → `ucd`, with `raster`,
+`brotli` and `sources` leaves below it and no harfara imports of their own;
+nothing depends upward. A part never imports a tool, and no tool is imported.
 
 The seams that keep the parts combinable, each an explicit interface rather
 than an argument about taste, are `FontSource` (where fonts come from),

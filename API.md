@@ -30,6 +30,7 @@ reference leads with the calls a caller reaches for and notes the deeper layer.
 | `harfara.raster` | `GlyphBitmap` and the box-and-fill contract; color, LCD, synth, stroke, grid-fit, packing, quantize | FreeType render side, fontstash/stb coverage |
 | `harfara.providers` | Per-OS font lookup (fontconfig / Core Text / DirectWrite) + generic discovery | fontconfig |
 | `harfara.subset` | Glyph closure and font rebuild (glyf + CFF), directory-level merge | fontTools subsetter |
+| `harfara.sources` | UFO v3 and designspace v5 source I/O (canonical XML, byte-stable) | UFO/designspace source files |
 | `harfara.validate` | Structural font QA: 11 stable-code checks with pass/warn/fail, aggregated summary | fontbakery (narrow subset) |
 | `harfara` (root) | `trace_api.v` (stage-by-stage tracing) | — |
 
@@ -557,6 +558,23 @@ decoding), raw directory loca length (not the clamped parsed one). WOFF and WOFF
 inputs are unwrapped through `woff_to_sfnt` first. This module is asked "does the
 file contradict the sfnt spec"; `tools/fontcheck.v` is asked "what can this engine
 use" — different questions, neither a substitute for the other.
+
+### sources
+
+`import harfara.sources`
+
+```v
+font := sources.ufo_read(path) or { panic(err) }        // UFO v3 (fontinfo, layers, GLIF)
+sources.ufo_write(font, out_path) or { panic(err) }
+ds := sources.designspace_read_file(path) or { panic(err) }  // designspace v5
+xml := sources.designspace_write(ds)                     // canonical, sorted attributes
+```
+
+XML is emitted in a fixed element and attribute order so a read→write round
+trip is byte-identical: fixtures under `testdata/ufo-basic*` prove it, and the
+sorted-output test reverses in-memory order and still matches them. Components,
+GLIF formats other than 2, designspace `<rules>`, v3/v4 `location` attributes
+and `yvalue` refuse with the reason. Glyphs-format I/O stays out (closed spec).
 
 ### ucd
 
