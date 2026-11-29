@@ -23,8 +23,8 @@ reference leads with the calls a caller reaches for and notes the deeper layer.
 | Import | Owns | Replaces |
 | --- | --- | --- |
 | `harfara.ucd` | Generated Unicode tables, decoded once into `Properties` | — (shared data) |
-| `harfara.font` | Font data: sfnt/TTC/WOFF1/WOFF2 read (WOFF2 write refused, no encoder), cmap, metrics, GSUB/GPOS, variation stores, the raster backend, text round-trip | FreeType load side, fontTools read side |
-| `harfara.brotli` | Pure-V decoder-only brotli subset vendored in-tree; WOFF2 inflates through it | brotli's decoder |
+| `harfara.font` | Font data: sfnt/TTC/WOFF1/WOFF2 read and WOFF2 write, cmap, metrics, GSUB/GPOS, variation stores, the raster backend, text round-trip | FreeType load side, fontTools read side |
+| `harfara.brotli` | Pure-V vendored brotli decoder + quality-5 encoder (no C); WOFF2 read and write use it | brotli's decoder and encoder |
 | `harfara.shape` | `Context`, `Font`/`FontSet`/`Glyph`, normalization, bidi, joining, case mapping, inspection, cache | HarfBuzz core |
 | `harfara.layout` | Line breaking, wrapping, measuring, alignment, vertical columns, log attrs, iterators | Pango layout math |
 | `harfara.raster` | `GlyphBitmap` and the box-and-fill contract; color, LCD, synth, stroke, grid-fit, packing, quantize | FreeType render side, fontstash/stb coverage |
@@ -66,7 +66,7 @@ font := shape.load_font_bytes(data) or { panic(err) }                // !&Font
 
 `Context` holds the decoded UCD `Properties` and the normalizer; create one and
 reuse it across lines. `load_font_file`/`load_font_bytes` accept sfnt, TTC, WOFF1,
-and WOFF2 (read; WOFF2 write is refused, no encoder lives in this tree).
+and WOFF2 (read and write through the pure-V brotli module).
 
 ### FontSet — the fallback chain
 
@@ -588,6 +588,16 @@ trip is byte-identical: fixtures under `testdata/ufo-basic*` prove it, and the
 sorted-output test reverses in-memory order and still matches them. Components,
 GLIF formats other than 2, designspace `<rules>`, v3/v4 `location` attributes
 and `yvalue` refuse with the reason. Glyphs-format I/O stays out (closed spec).
+
+### WOFF2
+
+`font.woff2_to_sfnt(data)` / `font.woff2_write(data)` read and write WOFF2
+through the pure-V brotli module. Writing uses the seven-substream glyf
+transform for non-variable TrueType and spec null transforms for variable/CFF;
+`hmtx` stays byte-exact and untransformed. Unaligned or overlapping sfnt
+offsets, containers and unknown flavors refuse with reasons. A font written
+here loads through `shape.load_font_bytes` with identical outlines, metrics,
+cmap and raster ink; fontTools 4.66.1 decompresses every committed font.
 
 ### ift
 

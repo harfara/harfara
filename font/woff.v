@@ -14,8 +14,8 @@ import compress.zlib
 //
 // WOFF2 ('wOF2', 0x774F4632) is unwrapped by font/woff2.v: one brotli stream
 // holding every table, with glyf/loca/hmtx transforms undone on the way out.
-// The brotli decoder is pure V (`harfara.brotli`); WOFF2 write is refused,
-// no encoder lives in this tree.
+// The brotli decoder and quality-5 encoder are pure V (`harfara.brotli`);
+// WOFF2 read and write both go through them.
 pub const woff_signature = u32(0x774F4646)
 pub const woff2_signature = u32(0x774F4632)
 

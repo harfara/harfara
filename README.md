@@ -53,7 +53,7 @@ fn main() {
 | --- | --- | --- |
 | `harfara.ucd` | — (shared data) | Generated UCD tables, decoded once into `Properties`; case mapping included |
 | `harfara.font` | FreeType's loading side, fontTools' reading side | sfnt/TTC containers, WOFF1 and WOFF2 read, cmap, metrics, variation-store reading, text round-trip (14.1), the 14.8 internal autohinter, extended COLR v1 paints (14.7b) |
-| `harfara.brotli` | brotli's decoder | Decoder-only pure-V subset vendored in-tree (no encoder); WOFF2 inflates through it |
+| `harfara.brotli` | brotli's decoder and encoder | Pure-V vendored subset: the decoder (with streaming callback) and a quality-5 LZ77 driver from upstream `encoder.v`/`lz.v`; no C code or native brotli |
 | `harfara.shape` | HarfBuzz core | Normalization, bidi, joining, GSUB/GPOS application, case mapping |
 | `harfara.layout` | Pango's layout math | Line breaking, wrapping, measuring, vertical lines and columns |
 | `harfara.raster` | FreeType's rendering side | Hinted box-and-fill, color, synth/LCD, stroker behind the same contract |
@@ -174,9 +174,7 @@ Named here so that a caller is not surprised by them.
 
 - **The legacy `kern` table.** Kerning is read from GPOS only, which is where every font worth using
   puts it. A font that has only a `kern` table is drawn unkerned.
-- **WOFF2 write.** Reading is landed (14.0, pure-V vendored brotli decoder); writing needs an
-encoder and none lives in this tree, so the write path is refused with the reason.
-- **AAT `morx` and Graphite.** No corpus font carries either; the day one does, it gets a slice.
+- **AAT `morx`.** No corpus font carries it; the day one does, it gets a slice.
 - **HarfBuzz bindings, or a port of anything.** Every part is written from the specifications.
 - **Full font authoring.** HarfAra reads, subsets and reports on fonts; the 14.2 writers and the FEA compiler emit scratch tables, and 14.3h assembles all supported GSUB/GPOS rule kinds into one pinned scratch font, not a full authoring toolchain.
 - **GPU atlases and hidden caches.** `Font.rasterize` is pure in (font, gid,
@@ -796,6 +794,7 @@ font/reader.v     bounds-checked big-endian byte reading
 font/sfnt.v       the font file: tables, collections, offsets
 font/woff.v       WOFF1 containers, unwrapped to sfnt before parsing
 font/woff2.v      WOFF2 containers (brotli inflate + transform rebuild), unwrapped to sfnt
+font/woff2write.v WOFF2 writing: 7-substream glyf transform for non-variable TrueType, null transforms for variable/CFF, fontTools-pinned
 font/ift.v        IFT header + IFTP format-1 patch read/write and guarded application (synthetic pins only; wire layout unverified against a published spec)
 font/color_clip.v COLR v1 ClipList + ClipBox (static/var) writing, parsing and clipped rendering
 font/cursive.v    GPOS cursive attachment application (entry onto exit anchor), wired in layout/kern.v
@@ -816,8 +815,7 @@ font/instancer.v     14.4a static instance: instantiate_static(font_bytes, coord
 font/outline_conv.v  14.5a glyf → non-CID CFF1: glyf_to_cff(font_bytes) flattens composites, converts quadratics to cubics (implied midpoints, 2/3 controls, var_ot_round), writes unoptimized Type 2 charstrings (rmoveto/rlineto/rrcurveto/endchar, no width) and a minimal CFF table (empty String/Global Subrs INDEXes, format-0 charset, width defaults zero), then assembles an OTTO with head/hhea/maxp(0.5)/hmtx/cmap/name/CFF and no glyf/loca; pub helpers quad_to_cubic/encode_charstring/cff_write_index/cff_dict_int/build_cff_table; byte and decompiler pins against fontTools 4.66.1 plus ink-box/alpha parity at 16/32/64px
                       14.5b CFF/CFF2 → glyf: cff_to_glyf(font_bytes) accepts non-CID CFF1 and the CFF2 default instance, fits each cubic with a port of cu2qu at 1 design unit (n quadratics, implied on-curve midpoints, otRound once), writes simple glyphs with the instancer's RLE encoder and a short-or-long loca with even-offset padding, then assembles 0x00010000 with head/hhea/maxp(1.0)/hmtx/cmap/name/glyf/loca; gids, advances and names preserved; pub helpers cubic_to_quad/cq_curve_to_quad/write_simple_glyph/build_glyf_loca; Cu2QuPen point pins and engine read-back on two committed OTFs, exact ink boxes plus pinned coverage sums at 16/32/64px, CID/out-of-range refusals and control/loca break-fix controls; CFF2 VarStore conversion is deferred
 font/fea.v      feature compiler: compile_fea(text, glyph_order) turns languagesystem/classes/feature/lookup declarations into parseable GSUB/GPOS; 14.3a emitted no-op scaffolds, 14.3b adds SingleSubst f1 (uniform delta) / f2 (explicit substitutes), 14.3c adds LigatureSubst f1 (sorted coverage, sets in coverage order, longest rule first) for `sub A B [..] by C;`, 14.3d adds ChainContextSubst f3 for `sub A' lookup L1 B;` and `sub A B' lookup L1;` (marked input glyph, one lookahead/backtrack glyph, record naming a standalone nested lookup); 14.3e adds GPOS SinglePos f1 for `pos A 30;` (xAdvance) and `pos A <-5 10 0 0>;` (nonzero placement/advance fields only, sorted coverage); 14.3f adds GPOS PairPos f1 for `pos A B -40;` (sorted first-glyph coverage, PairSets in coverage order, records interleaved as secondGlyph+Value1 with vf2=0, sorted by second glyph); 14.3h installs both halves in one scratch font and pins all five rule kinds against fontTools/HB with a checksum, textfont symmetry, one-rule edit and rule-deletion gate; class operands (PairPos f2), contextual `pos` (14.3g deferred), `ignore` and other contextual forms are still refused
-brotli/           module harfara.brotli: pure-V decoder-only subset vendored in-tree,
-                  no encoder; WOFF2 inflates through it
+brotli/           module harfara.brotli: pure-V vendored decoder and encoder (no C, no native brotli); WOFF2 read and write both use it
 font/cmap.v       codepoint to glyph
 font/face.v       loads GDEF, GSUB and GPOS for a font
 font/gsub.v       OpenType substitution engine; single, ligature and contextual

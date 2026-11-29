@@ -18,8 +18,8 @@ import harfara.brotli
 //
 // The brotli decoder is pure V (`harfara.brotli`, vendored from V's
 // `x/compress/brotli` with the streaming callback and the prefix-table leak
-// fix): no C code, no C library. WOFF2 *write* is refused — no encoder lives
-// in this tree.
+// fix): no C code, no C library. WOFF2 writing lives in font/woff2write.v and
+// uses the pure-V encoder in the same module.
 pub const woff2_max_table_bytes = 64 << 20
 
 // woff2_known_tags is the WOFF2 fixed tag table, index 0-62; flags byte

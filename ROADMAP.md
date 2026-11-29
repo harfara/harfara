@@ -28,7 +28,7 @@ commit per slice; corpus-only examples with the licence text beside each font.
 | Area | State | Evidence |
 | --- | --- | --- |
 | sfnt/TTC containers, directory, cmap (incl. 13/14) | landed | `font_test`, CFF/CFF2 detection |
-| WOFF1 + WOFF2 read (pure-V in-tree brotli; WOFF2 write refused, no encoder) | landed 7.9/8.1/14.0 | `woff_test`, `woff2_test` |
+| WOFF1 + WOFF2 read + WOFF2 write (pure-V in-tree brotli decoder + encoder) | landed 7.9/8.1/14.0/write | `woff_test`, `woff2_test`, `woff2write_test` |
 | Text round-trip: container + parsed table overlays | landed 14.1 | `textfont_test` (30-font byte symmetry, fail-closed blocks) |
 | Metrics, boxes, unhinted raster, color, synth/LCD, stroke | landed | `stbtt_test`, raster suites, Pillow legs |
 | Normalization (UAX #15), bidi (UAX #9), case (incl. tr/az) | landed | committee suites + conformance floors below |
@@ -89,7 +89,7 @@ pipeline follows fontmake/AFDKO.
 
 | Slice | Landed | What |
 | --- | --- | --- |
-| 14.0 | 2026-11-24 | WOFF2 read via vendored pure-V brotli decoder; write refused, no encoder |
+| 14.0 | 2026-11-24 | WOFF2 read via vendored pure-V brotli decoder; write landed later with a pure-V quality-5 encoder from upstream encoder.v/lz.v |
 | 14.1 | 2026-11-25/28/29 | 14.1a container + raw hex byte-symmetric; 14.1b overlays head/hhea/maxp/hmtx/OS/2/post/name/cmap then fvar/avar/gasp; fail-closed on rebuild disagreement |
 | 14.2 | 2026-11-29 | Builder core, head/maxp/hhea/hmtx/empty glyf-loca/cmap4/minimal name writers; a from-scratch font loads, maps and names itself |
 | 14.3 | 2026-11-29 | FEA subset → GSUB (single, ligature, chain-context) + GPOS (single, pair); integration pinned; 14.3g contextual `pos` via `compile_fea_contextpos`, pinned to feaLib/HB |
@@ -116,7 +116,7 @@ pipeline follows fontmake/AFDKO.
 | COLR v1 clip boxes | landed | `font/color_clip.v` writes/parses the COLR ClipList (format 1) + ClipBox (FWORD edges, static and var) per OpenType 1.9.1 and fontTools 4.66.1, renders clipped via `render_colr_v1_clipped`; fontTools byte pins, break-fix |
 | Cursive attachment wiring | landed, synthetic carrier | `font/cursive.v` applies entry-onto-exit joins and layout/kern.v folds it into the GPOS pass; corpus rules stay vestigial so no corpus shaping changes, pins are fontTools/HB on a synthetic GPOS fixture |
 | 14.3g GPOS contextual `pos …' …` | landed | `compile_fea_contextpos` emits ChainContextPos format 3 with a nested lookup; fontTools/HB pins, one-rule edit and deletion; `compile_fea` keeps refusing it so the two compilers cannot be confused |
-| WOFF2 write | refused | No encoder in tree; the vendored brotli module is decoder-only |
+| WOFF2 write | landed | `font.woff2_write(data)` emits a WOFF2 with the 7-substream glyf transform for non-variable TrueType and null transforms elsewhere; fontTools 4.66.1 decompresses every committed font with identical outlines, metrics and cmap; hmtx stays byte-exact and untransformed |
 | Glyphs-format I/O | refused | Closed spec; UFO/designspace are the source formats |
 | Full authoring toolchain | out of scope | Narrow writers and a round-trip exist; fontmake/AFDKO-class authoring is not a goal |
 | WASM | spike, not committed | No target need; byte reader is endian-clean by construction |
