@@ -1,6 +1,8 @@
-// Simple glyf → non-CID CFF1 conversion: the 14.5a half of outline/format
-// conversion. A TrueType face's flattened outlines become Type 2 charstrings,
-// and the result is an 'OTTO' sfnt that carries no glyf or loca table.
+// Outline/format conversion (14.5): simple glyf ↔ CFF/CFF2. 14.5a turns a
+// TrueType face's flattened outlines into Type 2 charstrings and an 'OTTO' sfnt
+// with no glyf or loca; 14.5b turns them back into simple glyf outlines and a
+// 0x00010000 sfnt. The two directions share the same convention for implied
+// on-curve points, but not byte equality: cubic → quadratic is approximate.
 //
 // What is written here is deliberately the narrowest CFF1 a reader can
 // exercise. CFF 1.0 header with offSize 1, one Name INDEX entry, one Top DICT
@@ -23,15 +25,27 @@
 // where both make the same segmentation choice, and the residual is recorded
 // in tools/outline_convert_ref.py.
 //
-// What this file does not do, each with its reason:
-//   CFF → glyf (14.5b) and CFF2 conversion (no VarStore writer here);
-//   CID-keyed CFF, flex/seac, subrs, stems and hint masks — none is needed to
-//   represent a simple TrueType outline, and writing one would need a font
-//   that carries the corresponding information.
-//   The charset carries SIDs 1..390 for the standard strings and clamps larger
-//   gids to 390: the String INDEX is empty by design, so no custom name is
-//   available, and glyph names do not affect outlines, advances or raster.
+// The reverse direction walks a reader's absolute cubic ops with a port of
+// fontTools' cu2qu fitter at one design unit of error. Each cubic becomes a
+// spline of n quadratics (n found by trying 1, 2, 3 …), emitted as n off-curve
+// controls and a final on-curve point; runs of off-curve controls carry the
+// implied midpoints fontTools' glyf pen would compute, not stored midpoints.
+// Contours, gids, advances, cmap and names are preserved; the result has maxp
+// 1.0 and short loca when every byte offset fits, long loca otherwise. CFF2 is
+// accepted at its default instance only — writing a VarStore is out of scope.
+//
+// What this file still does not do, each with its reason:
+//   CID-keyed CFF — the readers refuse it because the CharStrings INDEX is not
+//   GID-indexed, so there is no glyph order to preserve here;
+//   seac-accented endchar — deprecated and refused by the readers;
+//   variable CFF2 instances — the default outline is the only one this writer
+//   can carry without a VarStore/gvar pair.
+//   On the CFF side the charset carries SIDs 1..390 for the standard strings
+//   and clamps larger gids to 390: the String INDEX is empty by design, so no
+//   custom name is available, and glyph names affect neither outline nor raster.
 module font
+
+import math
 
 // OcPt is one point of a contour during conversion. Coordinates stay floating
 // until an op is emitted: an implied midpoint may be half-integral, and
@@ -593,4 +607,463 @@ fn oc_ascii_utf16(data []u8) string {
 		}
 	}
 	return out.bytestr()
+}
+
+// --- 14.5b: CFF/CFF2 cubic outlines → simple glyf -------------------------
+//
+// CqVec is one point while a cubic is being fitted. It stays floating through
+// the split: fontTools' fitter compares midpoints before otRound, and rounding
+// earlier would move a control by a unit at exactly the boundary cases.
+pub struct CqVec {
+pub:
+	x f64
+	y f64
+}
+
+fn cq_add(a CqVec, b CqVec) CqVec {
+	return CqVec{a.x + b.x, a.y + b.y}
+}
+
+fn cq_sub(a CqVec, b CqVec) CqVec {
+	return CqVec{a.x - b.x, a.y - b.y}
+}
+
+fn cq_scale(a CqVec, s f64) CqVec {
+	return CqVec{a.x * s, a.y * s}
+}
+
+fn cq_eq(a CqVec, b CqVec) bool {
+	return a.x == b.x && a.y == b.y
+}
+
+fn cq_abs(a CqVec) f64 {
+	return math.sqrt(a.x * a.x + a.y * a.y)
+}
+
+// cq_dot is the real part of v1 * conj(v2). fontTools normalises values below
+// 1e-15 to zero: without that, a near-perpendicular denominator becomes a
+// huge finite h instead of the specified "no intersection" answer.
+fn cq_dot(a CqVec, b CqVec) f64 {
+	d := a.x * b.x + a.y * b.y
+	if math.abs(d) < 1e-15 {
+		return 0.0
+	}
+	return d
+}
+
+// cq_intersect finds where the handle lines p0→p1 and p2→p3 meet. The zero
+// denominator case keeps fontTools' one special answer (three or four equal
+// points still intersect) and answers none everywhere else, which makes the
+// fitter try a split rather than emit a control at infinity.
+fn cq_intersect(a CqVec, b CqVec, c CqVec, d CqVec) ?CqVec {
+	ab := cq_sub(b, a)
+	cd := cq_sub(d, c)
+	p := CqVec{-ab.y, ab.x} // ab * 1j
+	den := cq_dot(p, cd)
+	if den == 0.0 {
+		if cq_eq(b, c) && (cq_eq(a, b) || cq_eq(c, d)) {
+			return b
+		}
+		return none
+	}
+	h := cq_dot(p, cq_sub(a, c)) / den
+	return cq_add(c, cq_scale(cd, h))
+}
+
+// cq_fit_inside checks that the cubic between p0 and p3 stays within tol of
+// the origin, which is how the fitter measures a candidate quadratic against
+// the cubic it replaces. The depth cap is a corruption guard: fontTools
+// recurses without one, but a fitter must not hang on a pathological curve.
+fn cq_fit_inside(p0 CqVec, p1 CqVec, p2 CqVec, p3 CqVec, tol f64, depth int) bool {
+	if cq_abs(p2) <= tol && cq_abs(p1) <= tol {
+		return true
+	}
+	if depth > 64 {
+		return false
+	}
+	mid := cq_scale(cq_add(cq_add(p0, cq_scale(cq_add(p1, p2), 3.0)), p3), 0.125)
+	if cq_abs(mid) > tol {
+		return false
+	}
+	deriv3 := cq_scale(cq_sub(cq_sub(cq_add(p3, p2), p1), p0), 0.125)
+	left := cq_fit_inside(p0, cq_scale(cq_add(p0, p1), 0.5), cq_sub(mid, deriv3), mid, tol, depth + 1)
+	if !left {
+		return false
+	}
+	return cq_fit_inside(mid, cq_add(mid, deriv3), cq_scale(cq_add(p2, p3), 0.5), p3, tol, depth + 1)
+}
+
+// cq_approx_quadratic is the n = 1 case: the control is the intersection of
+// the two handle lines, accepted only when the residual cubic fits the tol.
+fn cq_approx_quadratic(c []CqVec, tol f64) ?[]CqVec {
+	q1 := cq_intersect(c[0], c[1], c[2], c[3]) or { return none }
+	two_thirds := 2.0 / 3.0
+	c1 := cq_add(c[0], cq_scale(cq_sub(q1, c[0]), two_thirds))
+	c2 := cq_add(c[3], cq_scale(cq_sub(q1, c[3]), two_thirds))
+	zero := CqVec{0.0, 0.0}
+	if !cq_fit_inside(zero, cq_sub(c1, c[1]), cq_sub(c2, c[2]), zero, tol, 0) {
+		return none
+	}
+	return [c[0], q1, c[3]]
+}
+
+// cq_approx_control projects a split cubic's handles onto the line between
+// the two pseudo-controls, at position t. Consecutive controls then carry an
+// implied on-curve midpoint at their average, exactly where a glyf pen puts it.
+fn cq_approx_control(t f64, c []CqVec) CqVec {
+	p1 := cq_add(c[0], cq_scale(cq_sub(c[1], c[0]), 1.5))
+	p2 := cq_add(c[3], cq_scale(cq_sub(c[2], c[3]), 1.5))
+	return cq_add(p1, cq_scale(cq_sub(p2, p1), t))
+}
+
+fn cq_split_two(c []CqVec) [][]CqVec {
+	mid := cq_scale(cq_add(cq_add(c[0], cq_scale(cq_add(c[1], c[2]), 3.0)), c[3]), 0.125)
+	deriv3 := cq_scale(cq_sub(cq_sub(cq_add(c[3], c[2]), c[1]), c[0]), 0.125)
+	return [
+		[c[0], cq_scale(cq_add(c[0], c[1]), 0.5), cq_sub(mid, deriv3), mid],
+		[mid, cq_add(mid, deriv3), cq_scale(cq_add(c[2], c[3]), 0.5), c[3]],
+	]
+}
+
+fn cq_split_three(c []CqVec) [][]CqVec {
+	third := 1.0 / 27.0
+	mid1 := cq_scale(cq_add(cq_add(cq_add(cq_scale(c[0], 8.0), cq_scale(c[1], 12.0)), cq_scale(c[2], 6.0)), c[3]), third)
+	deriv1 := cq_scale(cq_sub(cq_add(c[3], cq_scale(c[2], 3.0)), cq_scale(c[0], 4.0)), third)
+	mid2 := cq_scale(cq_add(cq_add(cq_add(c[0], cq_scale(c[1], 6.0)), cq_scale(c[2], 12.0)), cq_scale(c[3], 8.0)), third)
+	deriv2 := cq_scale(cq_sub(cq_sub(cq_scale(c[3], 4.0), cq_scale(c[1], 3.0)), c[0]), third)
+	return [
+		[c[0], cq_scale(cq_add(cq_scale(c[0], 2.0), c[1]), 1.0 / 3.0), cq_sub(mid1, deriv1), mid1],
+		[mid1, cq_add(mid1, deriv1), cq_sub(mid2, deriv2), mid2],
+		[mid2, cq_add(mid2, deriv2), cq_scale(cq_add(c[2], cq_scale(c[3], 2.0)), 1.0 / 3.0), c[3]],
+	]
+}
+
+// cq_cubic_points rebuilds a cubic from its power-basis coefficients. It is
+// only used for split counts without a hand-coded de Casteljau form.
+fn cq_cubic_points(a CqVec, b CqVec, c CqVec, d CqVec) []CqVec {
+	one := d
+	two := cq_add(cq_scale(c, 1.0 / 3.0), d)
+	three := cq_add(cq_scale(cq_add(b, c), 1.0 / 3.0), two)
+	four := cq_add(cq_add(cq_add(a, d), c), b)
+	return [one, two, three, four]
+}
+
+// cq_split_n splits a cubic into n equal-time pieces. The 2/3/4/6 cases are
+// the ones fontTools hand-codes; using the same forms keeps the pin stable at
+// the last bit, which matters when otRound sits near a half-unit boundary.
+fn cq_split_n(c []CqVec, n int) [][]CqVec {
+	if n == 2 {
+		return cq_split_two(c)
+	}
+	if n == 3 {
+		return cq_split_three(c)
+	}
+	if n == 4 || n == 6 {
+		two := cq_split_two(c)
+		mut out := [][]CqVec{}
+		for part in two {
+			if n == 4 {
+				out << cq_split_two(part)[0]
+				out << cq_split_two(part)[1]
+			} else {
+				out << cq_split_three(part)[0]
+				out << cq_split_three(part)[1]
+				out << cq_split_three(part)[2]
+			}
+		}
+		return out
+	}
+	cpar := cq_scale(cq_sub(c[1], c[0]), 3.0)
+	bpar := cq_sub(cq_scale(cq_sub(c[2], c[1]), 3.0), cpar)
+	dpar := c[0]
+	apar := cq_sub(cq_sub(cq_sub(c[3], dpar), cpar), bpar)
+	dt := 1.0 / f64(n)
+	delta_2 := dt * dt
+	delta_3 := dt * delta_2
+	mut out := [][]CqVec{}
+	for i in 0 .. n {
+		t1 := f64(i) * dt
+		t1_2 := t1 * t1
+		a1 := cq_scale(apar, delta_3)
+		b1 := cq_scale(cq_add(cq_scale(apar, 3.0 * t1), bpar), delta_2)
+		c1 := cq_scale(cq_add(cq_add(cq_scale(bpar, 2.0 * t1), cpar), cq_scale(apar, 3.0 * t1_2)), dt)
+		d1 := cq_add(cq_add(cq_scale(apar, t1 * t1_2), cq_scale(bpar, t1_2)), cq_add(cq_scale(cpar, t1), dpar))
+		out << cq_cubic_points(a1, b1, c1, d1)
+	}
+	return out
+}
+
+// cq_approx_spline returns n+2 explicit points: the start, n off-curve
+// controls, and the end. The implied on-curve points between controls are
+// deliberately not stored — a glyf reader derives them the same way.
+fn cq_approx_spline(c []CqVec, n int, tol f64) ?[]CqVec {
+	if n == 1 {
+		return cq_approx_quadratic(c, tol)
+	}
+	subs := cq_split_n(c, n)
+	mut next_q1 := cq_approx_control(0.0, subs[0])
+	mut q2 := c[0]
+	mut d1 := CqVec{0.0, 0.0}
+	mut spline := [c[0], next_q1]
+	two_thirds := 2.0 / 3.0
+	for i := 1; i <= n; i++ {
+		sc := subs[i - 1]
+		q0 := q2
+		q1 := next_q1
+		if i < n {
+			next_q1 = cq_approx_control(f64(i) / f64(n - 1), subs[i])
+			spline << next_q1
+			q2 = cq_scale(cq_add(q1, next_q1), 0.5)
+		} else {
+			q2 = sc[3]
+		}
+		d0 := d1
+		d1 = cq_sub(q2, sc[3])
+		ctrl1 := cq_add(q0, cq_scale(cq_sub(q1, q0), two_thirds))
+		ctrl2 := cq_add(q2, cq_scale(cq_sub(q1, q2), two_thirds))
+		if cq_abs(d1) > tol || !cq_fit_inside(d0, cq_sub(ctrl1, sc[1]), cq_sub(ctrl2, sc[2]), d1, tol, 0) {
+			return none
+		}
+	}
+	spline << c[3]
+	return spline
+}
+
+// cq_curve_to_quad is fontTools' curve_to_quadratic with all_quadratic = true:
+// try one quadratic, then two, and so on up to the same 100-piece ceiling.
+pub fn cq_curve_to_quad(c []CqVec, max_err f64) ![]CqVec {
+	for n in 1 .. 101 {
+		if spline := cq_approx_spline(c, n, max_err) {
+			return spline
+		}
+	}
+	return error('outline_conv: no quadratic spline fits ${max_err} units in 100 pieces')
+}
+
+// cubic_to_quad walks one reader outline and answers the glyf points a Cu2QuPen
+// would hand TTGlyphPen at max_err design units. A move starts a contour, a
+// line appends an on-curve point, a curve appends its spline's controls as
+// off-curve points plus its end as on-curve, and a close drops a repeated last
+// point the way TTGlyphPen.closePath does before recording the contour end.
+pub fn cubic_to_quad(out &CffOutline, max_err f64) !GlyfOutline {
+	mut pts := []CqVec{}
+	mut ons := []bool{}
+	mut ends := []int{}
+	mut cur := CqVec{0.0, 0.0}
+	mut start := -1
+	for op in out.ops {
+		match op.kind {
+			.move_to {
+				if start >= 0 {
+					pts, ons, ends = close_cq_contour(pts, ons, ends, start)
+					start = -1
+				}
+				if op.pts.len != 2 {
+					return error('outline_conv: move_to has ${op.pts.len} values, want 2')
+				}
+				cur = CqVec{op.pts[0], op.pts[1]}
+				pts << cur
+				ons << true
+				start = pts.len - 1
+			}
+			.line_to {
+				if start < 0 || op.pts.len != 2 {
+					return error('outline_conv: line_to outside a contour or with ${op.pts.len} values')
+				}
+				cur = CqVec{op.pts[0], op.pts[1]}
+				pts << cur
+				ons << true
+			}
+			.curve_to {
+				if start < 0 || op.pts.len != 6 {
+					return error('outline_conv: curve_to outside a contour or with ${op.pts.len} values')
+				}
+				c := [
+					cur,
+					CqVec{op.pts[0], op.pts[1]},
+					CqVec{op.pts[2], op.pts[3]},
+					CqVec{op.pts[4], op.pts[5]},
+				]
+				spline := cq_curve_to_quad(c, max_err) or { return err }
+				for i in 1 .. spline.len - 1 {
+					pts << spline[i]
+					ons << false
+				}
+				cur = spline[spline.len - 1]
+				pts << cur
+				ons << true
+			}
+			.close_path {
+				if start >= 0 {
+					pts, ons, ends = close_cq_contour(pts, ons, ends, start)
+					start = -1
+				}
+			}
+		}
+	}
+	if start >= 0 {
+		pts, ons, ends = close_cq_contour(pts, ons, ends, start)
+	}
+	mut g := GlyfOutline{ end_pts: ends }
+	for p in pts {
+		g.xs << var_ot_round(p.x)
+		g.ys << var_ot_round(p.y)
+	}
+	g.on_curve = ons
+	return g
+}
+
+// close_cq_contour records one contour end. Slices are values in V, so the
+// three grown slices are returned rather than mutated in the caller's header.
+fn close_cq_contour(pts []CqVec, ons []bool, ends []int, start int) ([]CqVec, []bool, []int) {
+	mut p := pts.clone()
+	mut o := ons.clone()
+	mut e := ends.clone()
+	if p.len == start + 1 {
+		p.pop()
+		o.pop()
+		return p, o, e
+	}
+	if p.len > start && cq_eq(p[p.len - 1], p[start]) {
+		p.pop()
+		o.pop()
+	}
+	if p.len > start {
+		e << p.len - 1
+	}
+	return p, o, e
+}
+
+// write_simple_glyph encodes a converted outline with the instancer's glyf
+// writer: 10-byte header, contour ends, instructionLength 0, RLE flags, then
+// x and y deltas with even-offset padding applied by the loca builder.
+pub fn write_simple_glyph(o &GlyfOutline) ![]u8 {
+	return instancer_write_glyph(InstancedOutline{ xs: o.xs, ys: o.ys, end_pts: o.end_pts }, o.on_curve)
+}
+
+// build_glyf_loca concatenates the glyph bodies and answers their loca table
+// and format. Short loca stores half the byte offset in a u16, so its largest
+// representable byte offset is 0x1fffe; one larger offset promotes the whole
+// table to 32-bit offsets. Odd glyph bodies get one zero byte of padding so
+// every glyph starts on an even byte, as short loca requires.
+pub fn build_glyf_loca(glyphs [][]u8) !([]u8, []u8, bool) {
+	mut offsets := []int{len: glyphs.len + 1, init: 0}
+	mut at := 0
+	for i, g in glyphs {
+		at += g.len
+		if at % 2 != 0 {
+			at++
+		}
+		offsets[i + 1] = at
+	}
+	mut long := false
+	for off in offsets {
+		if off > 0x1fffe {
+			long = true
+		}
+	}
+	mut glyf := []u8{}
+	for g in glyphs {
+		glyf << g
+		if g.len % 2 != 0 {
+			glyf << u8(0)
+		}
+	}
+	mut loca := []u8{}
+	for off in offsets {
+		if long {
+			oc_w32(mut loca, u32(off))
+		} else {
+			oc_w16(mut loca, u16(off / 2))
+		}
+	}
+	return glyf, loca, long
+}
+
+// cff_to_glyf converts an 'OTTO' font with non-CID CFF outlines, or a CFF2
+// font at its default instance, into a TrueType-outline sfnt. Glyph ids are
+// kept: each CharStrings entry becomes the same gid, hmtx/cmap/name survive,
+// and maxp becomes version 1.0. The two cases share the walk and differ only
+// in which reader answers a glyph's cubic ops.
+pub fn cff_to_glyf(font_bytes []u8) ![]u8 {
+	sfnt := parse_sfnt(font_bytes) or { return err }
+	if sfnt.has(tag_glyf) || sfnt.has(tag_loca) {
+		return error('outline_conv: the font already has TrueType outlines')
+	}
+	if !sfnt.has(tag_cff) && !sfnt.has(tag_cff2) {
+		return error('outline_conv: the font has no CFF outlines to convert')
+	}
+	face := new_face(font_bytes) or { return err }
+	num := face.num_glyphs
+	if num < 1 || num > 0xffff {
+		return error('outline_conv: glyph count ${num} is outside 1..65535')
+	}
+	head_src := sfnt.table_data(tag_head)
+	hhea_src := sfnt.table_data(tag_hhea)
+	if head_src.len < 52 {
+		return error('outline_conv: head is shorter than 52 bytes')
+	}
+	if hhea_src.len < 36 {
+		return error('outline_conv: hhea is shorter than 36 bytes')
+	}
+	hr := new_reader(head_src)
+	hh := new_reader(hhea_src)
+	mut bbox := [4]int{}
+	bbox[0] = int(hr.i16_at(36))
+	bbox[1] = int(hr.i16_at(38))
+	bbox[2] = int(hr.i16_at(40))
+	bbox[3] = int(hr.i16_at(42))
+	asc := int(hh.i16_at(4))
+	desc := int(hh.i16_at(6))
+	gap := int(hh.i16_at(8))
+
+	mut glyphs := [][]u8{len: num, init: []u8{}}
+	if sfnt.has(tag_cff) {
+		c := parse_cff(sfnt.table_data(tag_cff)) or { return err }
+		if c.num_charstrings != num {
+			return error('outline_conv: ${c.num_charstrings} charstrings for ${num} glyphs')
+		}
+		for gid in 0 .. num {
+			o := c.outline(gid) or { return err }
+			q := cubic_to_quad(&o, 1.0) or { return err }
+			glyphs[gid] = write_simple_glyph(&q) or { return err }
+		}
+	} else {
+		c := parse_cff2(sfnt.table_data(tag_cff2)) or { return err }
+		if c.num_charstrings != num {
+			return error('outline_conv: ${c.num_charstrings} charstrings for ${num} glyphs')
+		}
+		for gid in 0 .. num {
+			o := c.outline(gid) or { return err }
+			q := cubic_to_quad(&o, 1.0) or { return err }
+			glyphs[gid] = write_simple_glyph(&q) or { return err }
+		}
+	}
+	new_glyf, new_loca, long := build_glyf_loca(glyphs) or { return err }
+
+	mut mappings := []CmapMapping{}
+	for cp in 1 .. 0xffff {
+		gid := face.glyph_index(rune(cp))
+		if gid != 0 {
+			mappings << CmapMapping{ cp: u32(cp), gid: gid }
+		}
+	}
+	family, style := oc_names(sfnt.table_data(tag_name))
+	new_head := build_head(face.units_per_em, bbox, long) or { return err }
+	new_maxp := build_maxp(num) or { return err }
+	new_hhea := build_hhea(asc, desc, gap, num) or { return err }
+	new_hmtx := build_hmtx(face.advances, face.lsbs, num) or { return err }
+	new_cmap := build_cmap4(mappings) or { return err }
+	new_name := build_name_minimal(family, style) or { return err }
+
+	mut b := new_builder(sfnt_version_truetype)
+	b.set(tag_head, new_head) or { return err }
+	b.set(tag_hhea, new_hhea) or { return err }
+	b.set(tag_maxp, new_maxp) or { return err }
+	b.set(tag_hmtx, new_hmtx) or { return err }
+	b.set(tag_cmap, new_cmap) or { return err }
+	b.set(tag_name, new_name) or { return err }
+	b.set(tag_glyf, new_glyf) or { return err }
+	b.set(tag_loca, new_loca) or { return err }
+	return b.build()
 }
