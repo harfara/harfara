@@ -60,12 +60,13 @@ fn main() {
 | `harfara.inspect` | fontTools' reading side | Reports on tables, features, scripts, coverage, variable axes and instances |
 | `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; COLR v0 layer closure with record pruning, CPAL kept intact; directory-level `merge_fonts` (14.6c) |
 | `harfara.sources` | UFO/designspace source files | UFO v3 + designspace v5 read/write through a canonical XML writer (14.9) |
+| `harfara.glyphs` | Glyphs.app v3 source files | Leaf: v3 text read/write with canonical output, pinned to glyphsLib fixtures; unsupported structures refuse |
 | `harfara.validate` | fontbakery (narrow subset) | 11 stable-code structural checks with pass/warn/fail over every committed font (14.10) |
 | generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash + stb_truetype | Atlas packing, coverage quantize/gamma/blur, visual-order quads, search order — caller-owned atlas, no FONS types |
 | providers | fontconfig / Core Text / DirectWrite | All three landed; none elsewhere |
 
 Dependencies run one way — `layout` → `shape` → `font` → `ucd` — with `raster`,
-`brotli`, `sources` and `validate` leaves that import no harfara module; no part
+`brotli`, `sources`, `glyphs` and `validate` leaves that import no harfara module; no part
 imports a tool, and no tool is imported.
 
 ## What it does
@@ -102,8 +103,9 @@ so there are no runtime tables to load and no network access is needed to build.
   (`font.build_colr_v1`, `font.build_cpal_v0`) and painted through
   `Face.render_color`: PaintColrLayers, PaintGlyph, PaintSolid and
   PaintColrGlyph are read and rendered; other paint formats refuse with their
-  number. Gradients, transforms, var paints and nanoemoji equivalence are
-  out of scope.
+  number. Gradients, transforms and var paints are implemented by
+  font/color_paint.v; nanoemoji equivalence is pinned for the subsets in
+  testdata/nanoemoji-fixtures via tools/nanoemoji_ref.py.
 - cmap subtable formats 0, 4, 6, 12, 13 and 14, including variation sequences.
 - Arabic joining forms, and the isolated, initial, medial and final shapes.
 - GSUB single, multiple, alternate, ligature and contextual substitutions.
@@ -813,6 +815,7 @@ font/color_paint.v 14.7b extended COLR v1: linear/radial/sweep gradients, VarCol
 font/hint.v        TrueType bytecode interpreter and the original grid-fit entry point
 subset/merge.v    14.6c directory-level union of two sfnt files through the shared builder; conflicting tags and outline mixes refused
 sources/          14.9 UFO v3 and designspace v5 I/O: canonical sorted-attribute XML writer and byte-stable fixtures
+glyphs/            Glyphs v3 source I/O: canonical writer, fail-closed reader, glyphsLib-pinned fixtures
 validate/         14.10 structural font QA: stable check codes, pass/warn/fail results and an aggregated summary
 font/builder.v      14.2a in-memory builder core: set(tag, bytes) per table, build() lays out tag-sorted, 4-aligned, checksummed sfnt with the head adjustment patch
 font/build_tables.v   14.2b fixed-size writers: build_head/build_maxp(_05)/build_hhea emit spec-layout bytes for Builder.set; 14.2c metrics + empty outlines: build_hmtx (long records + short tail bearings) and build_empty_glyf_loca (empty glyf, all-zero loca); 14.2d coverage + identity: build_cmap4 (sorted BMP segments, idDelta/glyphIdArray, shared (3,1)/(0,3) records) and build_name_minimal (four Windows Unicode name records, UTF-16BE) — together a font built from scratch loads, maps and names itself; 14.4a adds build_fvar (axis + instance specs to exact 16.16 Fixed, axisSize pinned to 20, zero or more named instances) and build_name_with_extras (sorted Windows-Unicode records above ID 6) so a scratch font reports axes and named instances through shape.Font, byte-pinned against FiraCode's fvar; 14.4a also adds build_gvar (minimal short-offset gvar with one embedded peak tuple per glyph, shared all-points run, zero/byte/word delta runs, zero tuples skipped)

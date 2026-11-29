@@ -45,8 +45,8 @@ import harfara.shape
 //     color = round-half-up lerp between red and green on straight channels;
 //     alpha = round-half-up(coverage * stop_alpha / 255).
 //     Its three strings are cp_pixels_linear/radial/sweep below, byte equal
-//     to this engine's output. nanoemoji is not installed, so equivalence to
-//     it is BLOCKED rather than claimed.
+//     to this engine's output. Nanoemoji equivalence is pinned at 80px for the
+//     single/two-layer subsets in tools/nanoemoji_ref.py, not claimed broadly.
 
 const cp_linear_hex = '000100000000000000000000000000000022000000000000000000000000000000000000000100050000000a0a000006000a04000010000000000320000000000190000002000000004000400000014000'
 const cp_radial_hex = '000100000000000000000000000000000022000000000000000000000000000000000000000100050000000a0a000006000a06000010019001900000019001900190000002000000004000400000014000'

@@ -31,6 +31,7 @@ reference leads with the calls a caller reaches for and notes the deeper layer.
 | `harfara.providers` | Per-OS font lookup (fontconfig / Core Text / DirectWrite) + generic discovery | fontconfig |
 | `harfara.subset` | Glyph closure and font rebuild (glyf + CFF), directory-level merge | fontTools subsetter |
 | `harfara.sources` | UFO v3 and designspace v5 source I/O (canonical XML, byte-stable) | UFO/designspace source files |
+| `harfara.glyphs` | Glyphs v3 source I/O (canonical, fail-closed) | Glyphs.app source files |
 | `harfara.validate` | Structural font QA: 11 stable-code checks with pass/warn/fail, aggregated summary | fontbakery (narrow subset) |
 | `harfara` (root) | `trace_api.v` (stage-by-stage tracing) | — |
 
@@ -447,9 +448,12 @@ same stb/tint/source-over path as v0. 14.7b adds linear/radial/sweep gradients
 (and their VarColor forms), `PaintVarSolid` with a real ItemVariationStore +
 DeltaSetIndexMap, and `PaintTransform` with inverse resampling;
 `build_colr_v1_paint`, `parse_colr_paints` and `Face.render_colr_v1_paint` own
-them, and `render_color` delegates extended graphs to that painter. Clip boxes
-remain deferred; nanoemoji equivalence is blocked (no reference installed). Reference pins live in `tools/colorref.py`
-(fontTools 4.66.1 decompilation and a Python source-over twin).
+them, and `render_color` delegates extended graphs to that painter. Clip boxes are written by `font/color_clip.v`. Nanoemoji 0.16.0 equivalence is
+pinned for the single-layer (byte-identical COLR/CPAL) and two-layer (tree
+parity) subsets at 80px via `tools/nanoemoji_ref.py`; format 14 PaintTranslate
+and broader transform/gradient/var paints still refuse. Reference pins live
+in `tools/colorref.py` (fontTools 4.66.1 decompilation and a Python source-over
+twin).
 
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
@@ -664,6 +668,21 @@ it emits `head`/`maxp`/`hhea`/`hmtx`/`cmap4`/`name`/`glyf`/`loca` and GSUB/GPOS
 only when rules exist, with a verified whole-file checksum. Refusals name the
 unsupported source construct. No interpolation, composites, variable fonts or
 hinting.
+
+### Glyphs
+
+`import harfara.glyphs`
+
+```v
+gf := glyphs.read(text) or { panic(err) }
+text2 := glyphs.write(gf) or { panic(err) }  // canonical, byte-stable
+```
+
+The published v3 text format is supported for axes, masters, glyph outlines,
+advances, instances and LTR kerning. Unsupported structures (components,
+anchors, hints, custom parameters, classes/features, v2, RTL/vertical kerning)
+refuse with names. Correctness is pinned against glyphsLib 6.17.2 fixtures;
+Glyphs.app itself was unavailable, so full byte parity is not claimed.
 
 ### ucd
 

@@ -19,9 +19,9 @@ Everything below was measured, not guessed, against:
     division, the same arithmetic raster/color.v documents. Its inputs are
     the stb-derived coverages recorded here; its outputs are the pinned RGBA
     byte strings of the scratch font rendered at 8px.
-  * nanoemoji is NOT installed in this environment. Equivalence to it is
-    BLOCKED, not claimed. Gradients, transforms, clip boxes, var paints and
-    v1 palette variants are out of this slice.
+  * nanoemoji 0.16.0 is installed in an isolated venv under TMPDIR and run by
+    tools/nanoemoji_ref.py; the 80px rendering oracle is its COLR→SVG output
+    rasterized by resvg. Skia rendering and 8px pixel equality are not claimed.
 
 Usage:
 
@@ -36,7 +36,7 @@ import sys
 
 VERSIONS = {
     'fontTools': '4.66.1',
-    'nanoemoji': 'not installed -- equivalence blocked, no reference',
+    'nanoemoji': '0.16.0 -- installed in TMPDIR venv; see tools/nanoemoji_ref.py',
 }
 
 # The V writer's pins, recorded from build_colr_v1 / build_cpal_v0.

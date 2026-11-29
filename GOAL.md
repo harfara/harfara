@@ -36,7 +36,7 @@ directory-level `merge_fonts`. `Font.data()` returns the parsed bytes; the closu
 | `harfara.sources` | UFO/designspace source I/O | Leaf with no harfara imports: UFO v3 fontinfo/layers/GLIF and designspace v5 axes/sources/instances, through a canonical sorted-attribute XML writer. Glyphs format stays out (closed spec). |
 
 Dependencies run one way: `layout` → `shape` → `font` → `ucd`, with `raster`,
-`brotli` and `sources` leaves below it and no harfara imports of their own;
+`brotli`, `sources`, `glyphs` and `validate` leaves below it and no harfara imports of their own;
 nothing depends upward. A part never imports a tool, and no tool is imported.
 
 The seams that keep the parts combinable, each an explicit interface rather

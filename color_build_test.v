@@ -16,9 +16,9 @@ import harfara.shape
 // fontTools 4.66.1 decompiles the emitted COLR bytes to the paint tree below
 // and compiles the same spec to its own (differently interleaved) bytes; the
 // RGBA bytes are a Python source-over twin's output from the stb-derived
-// coverages also recorded there. nanoemoji is not installed, so equivalence
-// to it is blocked rather than claimed. Gradients, transforms, clip boxes
-// and var paints are deferred.
+// coverages also recorded there. Nanoemoji 0.16.0 equivalence is pinned in
+// tools/nanoemoji_ref.py (byte-identical single-layer COLR/CPAL, tree parity
+// for two layers); clip boxes and var paints have their own pins.
 
 const cb_colr_hex = '0001000000000000000000000000000000220000003e000000000000000000000000' +
 	'000000020005000000100007000000160102000000000a00001e000c000000020000' +
