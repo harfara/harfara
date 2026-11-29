@@ -399,6 +399,21 @@ now reads avar 2.0 segment maps too: a v2 table with zero cross-axis offsets is
 a plain per-axis warp and is applied like v1; a v2 table with a nonzero axis
 index map or variation-store offset is refused (the cross-axis warp fold is a
 scoped follow-up).
+14.5a adds simple glyf → non-CID CFF1 conversion in `font/outline_conv.v`:
+`glyf_to_cff(font_bytes) ![]u8` reads every glyph through `Face.glyph_outline`
+(so composites arrive flattened), converts each quadratic contour to cubics,
+and assembles an `OTTO` sfnt with head/hhea/maxp(0.5)/hmtx/cmap/name/CFF and no
+glyf/loca. Its helpers are public for callers that only want a piece:
+`quad_to_cubic(&GlyfOutline) ![]CffOp` (implied midpoints for off-curve runs,
+then C1 = P0 + 2/3(Q-P0) and C2 = P1 + 2/3(Q-P1), rounded with `var_ot_round`),
+`encode_charstring(ops) ![]u8` (unoptimized rmoveto/rlineto/rrcurveto/endchar,
+no width operand), `cff_write_index(entries) ![]u8`, `cff_dict_int(out, v) !`
+and `build_cff_table(outlines, num_glyphs, ps_name) ![]u8` (CFF 1.0, one Name
+entry, one Top DICT with CharStrings/charset/Private, empty String and Global
+Subrs INDEXes, format-0 charset, nominalWidthX = defaultWidthX = 0). The
+reverse direction (CFF → glyf) belongs to 14.5b; CFF2 conversion is deferred —
+there is no VarStore writer to carry variable outlines into CFF2.
+
 The feature compiler (`font/fea.v`) adds `compile_fea(text, glyph_order) !FeaResult`: a narrow FEA subset (`languagesystem <script4> <lang4>;`, glyph
 classes, `feature <tag4> { ... } <tag4>;` and `lookup <name> { ... } <name>;`,
 with `#` comments) compiled to GSUB and GPOS tables that `new_gsub` and
