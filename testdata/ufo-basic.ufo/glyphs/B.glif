@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<glyph name="B" format="2">
+  <advance width="500"/>
+  <outline>
+    <contour>
+      <point x="100" y="0" type="line" name="stem" identifier="id1" mass="2"/>
+      <point x="100" y="400" type="line"/>
+      <point x="250" y="420" type="curve"/>
+    </contour>
+  </outline>
+</glyph>
