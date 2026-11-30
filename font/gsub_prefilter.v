@@ -159,21 +159,89 @@ fn (g &Gsub) gid_in_first_coverage(li u16, gid u16) bool {
 // this lookup. One entry per distinct gid, then a constant-time test per
 // position in the walk, which is what keeps a 100-lookup calt feature off the
 // positions no rule can match.
+// add_coverage_range marks every gid in these ranges and returns how many
+// were marked, so the caller can cap a hostile coverage before it allocates.
+fn add_coverage_range(mut s GidSet, ranges []CoverageRange) int {
+	mut n := 0
+	for r in ranges {
+		if r.first > r.last { continue }
+		for gid := r.first; ; gid++ {
+			s.mark(gid)
+			n++
+			if gid == r.last { break }
+		}
+	}
+	return n
+}
+
+// first_coverage_set builds the set of gids that can start a rule of this
+// lookup. Coverage is static for the font, so the range walk is paid once per
+// lookup per run instead of once per distinct gid in the run. An unreadable
+// lookup shape answers false and the caller falls back to the per-gid path,
+// so an optimization never changes which positions are tried.
+fn (g &Gsub) first_coverage_set(li u16, mut set GidSet) bool {
+	if int(li) >= g.lookups.len {
+		return false
+	}
+	lookup := g.lookups[li]
+	mut total := 0
+	match lookup.kind {
+		gsub_lookup_single {
+			for s in lookup.singles { total += add_coverage_range(mut set, s.ranges) }
+		}
+		gsub_lookup_multiple {
+			for m in lookup.multiples { total += add_coverage_range(mut set, m.ranges) }
+		}
+		gsub_lookup_alternate {
+			for a in lookup.alternates { total += add_coverage_range(mut set, a.ranges) }
+		}
+		gsub_lookup_ligature {
+			for ls in lookup.ligatures {
+				total++
+				if total > 4096 { return false }
+				set.mark(ls.first)
+			}
+		}
+		gsub_lookup_context {
+			total += add_coverage_range(mut set, lookup.context_coverage)
+			for cc in lookup.context_classes { total += add_coverage_range(mut set, cc.coverage) }
+		}
+		gsub_lookup_chain_context {
+			for c in lookup.chains {
+				if c.input.len > 0 { total += add_coverage_range(mut set, c.input[0]) }
+			}
+			for cg in lookup.chain_glyphs { total += add_coverage_range(mut set, cg.coverage) }
+			for cc in lookup.chain_classes { total += add_coverage_range(mut set, cc.coverage) }
+		}
+		else {
+			return false
+		}
+	}
+	return total <= 4096
+}
+
+// first_coverage_hits marks the glyphs of this run that can start a rule of
+// this lookup. The coverage set is built once, then read per distinct gid.
 fn (g &Gsub) first_coverage_hits(li u16, items []Ligatable) GidSet {
 	mut hits := new_gid_set()
+	mut cov := new_gid_set()
+	if g.first_coverage_set(li, mut cov) {
+		mut tested := new_gid_set()
+		for item in items {
+			gid := item.gid
+			if tested.has(gid) { continue }
+			tested.mark(gid)
+			if cov.has(gid) { hits.mark(gid) }
+		}
+		return hits
+	}
+	// Fallback: an unreadable or very wide coverage keeps the old per-gid path.
 	mut tested := new_gid_set()
 	for item in items {
 		gid := item.gid
-		// hits remembers only positives, so an uncovered gid would be queried
-		// again on every occurrence without a separate negative memo. In a long
-		// Latin run the uncovered gids far outnumber the covered ones.
-		if tested.has(gid) {
-			continue
-		}
+		if tested.has(gid) { continue }
 		tested.mark(gid)
-		if g.gid_in_first_coverage(li, gid) {
-			hits.mark(gid)
-		}
+		if g.gid_in_first_coverage(li, gid) { hits.mark(gid) }
 	}
 	return hits
 }
