@@ -52,7 +52,13 @@ fn cursive_ends(rule &Cursive, prev_gid u16, cur_gid u16) ?CursiveEnds {
 // covers both glyphs with the two ends a join needs wins, the same way
 // cursive_anchors picks the first rule that names a glyph.
 pub fn (g &Gpos) cursive_step(prev_gid u16, cur_gid u16, script string, lang string) ?CursiveStep {
-	for li in g.lookups_for_lang(script, lang, 'curs') {
+	return g.cursive_step_in(prev_gid, cur_gid, g.lookups_for_lang(script, lang, 'curs'))
+}
+
+// cursive_step_in is cursive_step with the resolved lookup list threaded
+// through, so a whole run resolves it once.
+fn (g &Gpos) cursive_step_in(prev_gid u16, cur_gid u16, lookups []u16) ?CursiveStep {
+	for li in lookups {
 		if li >= g.lookups.len {
 			continue
 		}
@@ -78,9 +84,13 @@ pub fn (g &Gpos) cursive_step(prev_gid u16, cur_gid u16, script string, lang str
 // pairs. Pairs the font gives no two ends for are absent, so a font with no
 // cursive rule leaves the run alone.
 pub fn (g &Gpos) cursive_steps(gids []u16, script string, lang string) []CursiveStep {
+	// One lookup resolution for the run, not one per adjacent pair: the
+	// script/language walk and seen-set rebuild cost the same on pair 500 as
+	// on pair 1, and a font with no curs feature still pays it at every pair.
+	lookups := g.lookups_for_lang(script, lang, 'curs')
 	mut out := []CursiveStep{}
 	for i in 1 .. gids.len {
-		if step := g.cursive_step(gids[i - 1], gids[i], script, lang) {
+		if step := g.cursive_step_in(gids[i - 1], gids[i], lookups) {
 			out << CursiveStep{
 				at:   i
 				dx:   step.dx
