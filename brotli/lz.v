@@ -369,8 +369,8 @@ fn lz_find_best_match(data []u8, pos int, heads []int, previous []int, max_dista
 	if pos + 4 > data.len {
 		return LzMatch{}
 	}
-	hash := lz_hash(data, pos)
-	mut candidate := heads[hash]
+	hash_idx := lz_hash(data, pos)
+	mut candidate := heads[hash_idx]
 	mut best_len := 0
 	mut best_distance := 0
 	mut steps := 0
@@ -454,9 +454,9 @@ fn parse_lz_commands_greedy(data []u8, window_bits int, quality int, initial_rec
 		if indexed + 4 > parser_data.len {
 			break
 		}
-		hash := lz_hash(parser_data, indexed)
-		previous[indexed] = heads[hash]
-		heads[hash] = indexed
+		hash_idx := lz_hash(parser_data, indexed)
+		previous[indexed] = heads[hash_idx]
+		heads[hash_idx] = indexed
 	}
 	for pos < parser_data.len {
 		best_match := lz_find_best_match(parser_data, pos, heads, previous, max_distance, chain_limit, 0,
@@ -485,18 +485,18 @@ fn parse_lz_commands_greedy(data []u8, window_bits int, quality int, initial_rec
 			current_cost := lz_match_cost_with_recent(best_distance, best_len, mut copy_costs, recent_distances)
 			next_cost := lz_match_cost_with_recent(next_best_distance, next_best_len, mut copy_costs, recent_distances)
 			if next_best_len >= 4 && next_cost + 8 < current_cost {
-				hash := lz_hash(parser_data, pos)
-				previous[pos] = heads[hash]
-				heads[hash] = pos
+				hash_idx := lz_hash(parser_data, pos)
+				previous[pos] = heads[hash_idx]
+				heads[hash_idx] = pos
 				pos++
 				continue
 			}
 		}
 		if best_len < 4 {
 			if pos + 4 <= parser_data.len {
-				hash := lz_hash(parser_data, pos)
-				previous[pos] = heads[hash]
-				heads[hash] = pos
+				hash_idx := lz_hash(parser_data, pos)
+				previous[pos] = heads[hash_idx]
+				heads[hash_idx] = pos
 			}
 			pos++
 			continue
@@ -511,9 +511,9 @@ fn parse_lz_commands_greedy(data []u8, window_bits int, quality int, initial_rec
 			if indexed + 4 > parser_data.len {
 				break
 			}
-			hash := lz_hash(parser_data, indexed)
-			previous[indexed] = heads[hash]
-			heads[hash] = indexed
+			hash_idx := lz_hash(parser_data, indexed)
+			previous[indexed] = heads[hash_idx]
+			heads[hash_idx] = indexed
 		}
 		pos += best_len
 		literal_start = pos
@@ -681,9 +681,9 @@ fn parse_lz_commands_with_history(data []u8, window_bits int, quality int,
 		best_lengths[pos] = best_len
 		best_distances[pos] = best_distance
 		if pos + 4 <= data.len {
-			hash := lz_hash(data, pos)
-			previous[pos] = heads[hash]
-			heads[hash] = pos
+			hash_idx := lz_hash(data, pos)
+			previous[pos] = heads[hash_idx]
+			heads[hash_idx] = pos
 		}
 		pos++
 	}

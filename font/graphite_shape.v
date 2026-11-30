@@ -56,9 +56,9 @@ pub mut:
 
 // new_shaper seeds feature values from Feat's defaults. A font with no Feat
 // table gets an empty vector; passes that read a feature then refuse.
-pub fn new_shaper(font GraphiteFont) GraphiteShaper {
+pub fn new_shaper(graphite_font GraphiteFont) GraphiteShaper {
 	mut values := []int{}
-	if feat := font.feat {
+	if feat := graphite_font.feat {
 		for _ in feat.features {
 			values << 0
 		}
@@ -67,7 +67,7 @@ pub fn new_shaper(font GraphiteFont) GraphiteShaper {
 		}
 	}
 	return GraphiteShaper{
-		font:     font
+		font:     graphite_font
 		features: values
 	}
 }

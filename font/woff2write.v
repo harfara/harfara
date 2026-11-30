@@ -440,7 +440,7 @@ fn woff2w_parse_glyphs(glyf []u8, loca []u8, index_format int, num_glyphs int) !
 		}
 		mut xs := []int{cap: npoints}
 		mut ys := []int{cap: npoints}
-		mut oncurve := []bool{cap: npoints}
+
 		mut x := 0
 		for f in flags {
 			mut dx := 0
