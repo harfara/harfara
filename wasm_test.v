@@ -5,12 +5,13 @@ import os
 // WASM support spike. This file does not claim wasm works: it measures it.
 //
 // tools/wasm_check.v does the work and prints a machine-readable transcript.
-// The native control must produce the expected glyph ids, so a BLOCKED verdict
+// The native control must shape the probe, so a BLOCKED verdict is a
 // is a statement about the compiler's wasm backend rather than about the probe.
 // When the verdict is BLOCKED the test prints the line and returns: a compiler
 // limitation is not an assert failure, but it is never silent. When a compiler
 // does build the module, the same test requires the artifact to run and print
-// the native glyph ids, so the block cannot quietly become permanent.
+// the native control's own glyph ids on that host, so the block cannot quietly
+// become permanent.
 //
 // The blocked.txt entry needed for this file is reported by wasm_check.v's
 // reason line; this file's ownership does not include testdata/blocked.txt.
@@ -69,8 +70,12 @@ fn test_wasm_spike() {
 	}
 	transcript := r.output
 
+	// The control only has to shape something: the glyph ids come from the
+	// host font and its shaper, so pinning the Windows numbers would fail on
+	// Linux and macOS for a reason unrelated to wasm. A pass verdict still
+	// requires an exact match against these native ids below.
 	native := wasm_line(transcript, 'NATIVE ')
-	assert native.contains('out=85 1060 1004'), 'native control did not shape the probe: ${native}'
+	assert native.contains('exit=0') && native.len > 'NATIVE exit=0 out='.len, 'native control did not shape the probe: ${native}'
 
 	variants := wasm_lines(transcript, 'VARIANT ')
 	assert variants.len == 3, 'expected three wasm build variants, got ${variants.len}'
@@ -87,7 +92,7 @@ fn test_wasm_spike() {
 		assert runs.len > 0, 'verdict passed with no runtime run'
 		mut matched := false
 		for run in runs {
-			if run.contains('out=85 1060 1004') {
+			if native.contains('out=') && run.contains(native.split(' out=')[1]) {
 				matched = true
 			}
 		}

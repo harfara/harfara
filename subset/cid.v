@@ -296,7 +296,11 @@ pub fn cid_is_font(f &shape.Font) bool {
 	spans := spans_of(f)
 	span := spans['CFF ']
 	table := data[span.offset..imin(span.offset + span.length, data.len)]
-	return parse_cid_cff(table, f.num_glyphs()) or { return false }
+	// parse_cid_cff refuses a name-keyed CFF at the ROS operator, so a
+	// successful parse is the CID answer. The newer compiler in CI will not
+	// let an `or { return false }` stand in for a value of the struct type.
+	_ = parse_cid_cff(table, f.num_glyphs()) or { return false }
+	return true
 }
 
 // ---------------------------------------------------------------- FDSelect
