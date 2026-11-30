@@ -187,6 +187,27 @@ fn cid_ok(args []string) string {
 	return out
 }
 
+// cid_oracle_available checks the one external dependency this test needs
+// once, before any test body. A missing oracle skips every test in the file
+// with the reason printed and written to the skip log, the way the repo's
+// corpus tests skip a missing font. A fontTools pin failure inside a test that
+// got this far is still a failure.
+fn cid_oracle_available() bool {
+	r := os.exec_opt([cid_python(), '-c', 'import fontTools']) or { return false }
+	if r.exit_code == 0 {
+		return true
+	}
+	msg := 'SKIP cid_test.v: fontTools is not installed on this host (${cid_python()}): ${r.output}'
+	println(msg)
+	path := os.getenv('HARFARA_SKIP_LOG')
+	if path != '' {
+		mut f := os.open_append(path) or { return false }
+		f.writeln(msg) or {}
+		f.close()
+	}
+	return false
+}
+
 fn cid_source() ?string {
 	mut dirs := []string{}
 	for d in [os.getenv('HARFARA_TEST_FONTS'), 'testdata/fonts'] {
@@ -308,6 +329,9 @@ fn cid_declare_carrier() bool {
 // CIDs in the charset. These numbers come from fontTools 4.66.1 decompiling
 // the generated table, not from this reader.
 fn test_cid_carrier_parses_and_loads() {
+	if !cid_oracle_available() {
+		return
+	}
 	if !cid_declare_carrier() {
 		return
 	}
@@ -349,6 +373,9 @@ fn test_cid_carrier_parses_and_loads() {
 // decompile the rebuilt CFF with fontTools and compare it CID by CID with the
 // carrier. A second run of the same seed must emit the same bytes.
 fn test_cid_subset_decompiles_and_checksums() {
+	if !cid_oracle_available() {
+		return
+	}
 	if !cid_declare_carrier() {
 		return
 	}
@@ -384,6 +411,9 @@ fn test_cid_subset_decompiles_and_checksums() {
 // Same pins against format 0: the reader accepts both FDSelect encodings and
 // the rebuild always writes format 0.
 fn test_cid_subset_format0_fdselect() {
+	if !cid_oracle_available() {
+		return
+	}
 	if !cid_declare_carrier() {
 		return
 	}
@@ -401,6 +431,9 @@ fn test_cid_subset_format0_fdselect() {
 // same check against the tampered list passes — a test that stayed green on
 // the tampered bytes would prove nothing about the keep mask.
 fn test_cid_break_fix() {
+	if !cid_oracle_available() {
+		return
+	}
 	if !cid_declare_carrier() {
 		return
 	}
@@ -429,6 +462,9 @@ fn test_cid_break_fix() {
 // Refusals, each with a reason: a name-keyed CFF has no ROS, FDSelect format 4
 // is CFF2-only, and a format-3 trie whose sentinel is not nGlyphs is corrupt.
 fn test_cid_refusals_name_and_fdselect() {
+	if !cid_oracle_available() {
+		return
+	}
 	if !cid_declare_carrier() {
 		return
 	}
@@ -482,6 +518,9 @@ fn test_cid_refusals_name_and_fdselect() {
 // set and loads as CID. Different CFF bytes are a conflict, not a winner, and
 // a name-keyed CFF is refused with a reason.
 fn test_cid_merge_directory_union() {
+	if !cid_oracle_available() {
+		return
+	}
 	if !cid_declare_carrier() {
 		return
 	}
