@@ -211,7 +211,7 @@ fn test_nm_overlap_tree_and_writer_parity() {
 		base_gid: 2
 		paint:    font.colr_v1_layers([
 			font.colr_v1_glyph(3, font.colr_v1_solid(1, 0x4000))
-			font.colr_v1_glyph(4, font.colr_v1_solid(0, 0x4000)),
+			font.colr_v1_glyph(4, font.colr_v1_solid(0, 0x4000))
 		])
 	}]
 	base_bytes := font.build_colr_v1(spec) or { panic('HarfAra COLR writer refused: ${err}') }

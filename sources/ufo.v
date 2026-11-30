@@ -113,7 +113,7 @@ pub fn ufo_write_fontinfo(info UfoFontInfo) string {
 		PlistOutEntry{'descender', 'real', num_text(info.descender)}
 		PlistOutEntry{'familyName', 'string', info.family_name}
 		PlistOutEntry{'styleName', 'string', info.style_name}
-		PlistOutEntry{'unitsPerEm', 'integer', info.units_per_em.str()},
+		PlistOutEntry{'unitsPerEm', 'integer', info.units_per_em.str()}
 	])
 }
 
@@ -342,7 +342,7 @@ pub fn ufo_write(font UfoFont, path string) ! {
 	os.mkdir_all(path) or { return error('sources: cannot create UFO directory ${path}: ${err}') }
 	os.write_file(os.join_path(path, 'metainfo.plist'), plist_document([
 		PlistOutEntry{'creator', 'string', 'org.harfara.HarfAra'}
-		PlistOutEntry{'formatVersion', 'integer', '3'},
+		PlistOutEntry{'formatVersion', 'integer', '3'}
 	])) or { return error('sources: cannot write metainfo.plist: ${err}') }
 	os.write_file(os.join_path(path, 'fontinfo.plist'), ufo_write_fontinfo(font.info)) or { return error('sources: cannot write fontinfo.plist: ${err}') }
 

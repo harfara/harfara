@@ -147,7 +147,7 @@ fn test_line_break_of_known_codepoints() {
 fn test_lookup_range_handles_edges() {
 	ranges := [
 		ucd.CodeRange{ lo: 0x10, hi: 0x1f, value: 5 }
-		ucd.CodeRange{ lo: 0x30, hi: 0x3f, value: 7 },
+		ucd.CodeRange{ lo: 0x30, hi: 0x3f, value: 7 }
 	]
 	assert ucd.lookup_range(ranges, 0x00, 0) == 0
 	assert ucd.lookup_range(ranges, 0x0f, 0) == 0

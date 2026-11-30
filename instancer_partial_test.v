@@ -350,7 +350,7 @@ fn test_ipp_refusals() {
 	}
 	if _ := font.instantiate_partial(src, [
 		font.AxisLimit{ tag: 'wght', coord: 600 }
-		font.AxisLimit{ tag: 'wght', coord: 500 },
+		font.AxisLimit{ tag: 'wght', coord: 500 }
 	]) {
 		assert false, 'a duplicate pin was accepted'
 	}

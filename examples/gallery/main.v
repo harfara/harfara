@@ -174,7 +174,7 @@ const font_names = [
 	'NotoSansBengali-Variable.ttf'
 	'NotoSansKhmer-Variable.ttf'
 	'SourceSans3-Regular.otf'
-	'seguiemj.ttf',
+	'seguiemj.ttf'
 ]
 
 const gallery_vml_template = $embed_file('gallery.vml').to_string()

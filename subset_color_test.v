@@ -137,7 +137,7 @@ fn scc_font(colr []u8) []u8 {
 		font.CmapMapping{ cp: 0x43, gid: int(scc_layer_c) }
 		font.CmapMapping{ cp: 0x44, gid: int(scc_layer_d) }
 		font.CmapMapping{ cp: 0x45, gid: int(scc_layer_e) }
-		font.CmapMapping{ cp: 0x46, gid: int(scc_plain_gid) },
+		font.CmapMapping{ cp: 0x46, gid: int(scc_plain_gid) }
 	]) or { panic('cmap writer refused: ${err}') }
 	name := font.build_name_minimal('Color Subset', 'Regular') or {
 		panic('name writer refused: ${err}')

@@ -48,7 +48,7 @@ fn test_registry_codes_are_stable() {
 		validate.code_loca_length
 		validate.code_cmap_formats
 		validate.code_name_identity
-		validate.code_mac_style,
+		validate.code_mac_style
 	]
 	assert checks.len == expected.len
 	for i, check in checks {
@@ -165,7 +165,7 @@ fn test_summary_counts_all_three_severities() {
 	results := [
 		validate.Result{ code: 'x', severity: validate.severity_pass, message: 'proved' }
 		validate.Result{ code: 'y', severity: validate.severity_warn, message: 'permitted but odd' }
-		validate.Result{ code: 'z', severity: validate.severity_fail, message: 'contradiction' },
+		validate.Result{ code: 'z', severity: validate.severity_fail, message: 'contradiction' }
 	]
 	summary := validate.summarize(results)
 	assert summary.passes == 1

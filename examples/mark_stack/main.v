@@ -81,7 +81,7 @@ const rows = [
 	Row{
 		text:  'بھِّ'
 		about: 'shadda on kasra on bheh (Urdu U+06BE): mark to mark; Naskh covers U+06AF/U+06BE/U+06D2, FiraCode none'
-	},
+	}
 ]
 
 const em_px = 56.0

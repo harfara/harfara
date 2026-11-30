@@ -206,7 +206,7 @@ fn test_cpb_writer_bytes_are_recorded() {
 		cp_sweep_hex
 		cp_transform_hex
 		cp_var_solid_hex
-		cp_var_linear_hex,
+		cp_var_linear_hex
 	]
 	lengths := [81, 81, 77, 86, 100, 143]
 	for i in 0 .. want.len {
@@ -297,7 +297,7 @@ fn test_cpb_gradient_pixels_match_python_twin() {
 	for case in [
 		CpbCase{ index: 0, hex: cp_pixels_linear }
 		CpbCase{ index: 1, hex: cp_pixels_radial }
-		CpbCase{ index: 2, hex: cp_pixels_sweep },
+		CpbCase{ index: 2, hex: cp_pixels_sweep }
 	] {
 		bm := cp_render(cp_fixture(case.index), 0.0)
 		assert bm.width == 4 && bm.height == 4 && bm.left == 0 && bm.top == 4, 'fixture ${case.index} box moved'
@@ -336,7 +336,7 @@ fn test_cpb_var_radial_and_sweep_paths() {
 		base_gid: cp_base
 		paint:    font.cp_layers([
 			font.cp_glyph(cp_layer, font.cp_var_radial(var_line, 400, 400, 0, 400, 400, 400, 0))
-			font.cp_glyph(cp_layer, font.cp_var_sweep(var_line, 400, 400, 0, 0x2000, 0)),
+			font.cp_glyph(cp_layer, font.cp_var_sweep(var_line, 400, 400, 0, 0x2000, 0))
 		])
 	}], variation) or { panic('var radial/sweep writer refused: ${err}') }
 	c := font.parse_colr_paints(bytes) or { panic('var radial/sweep must parse: ${err}') }
@@ -358,10 +358,10 @@ fn test_cpb_layers_and_colr_glyph_reuse() {
 			base_gid: cp_base
 			paint:    font.cp_layers([
 				font.cp_glyph(cp_layer, font.cp_linear(line, 0, 0, 800, 0, 0, 400))
-				font.cp_glyph(cp_layer, font.cp_sweep(line, 400, 400, 0, 0x2000)),
+				font.cp_glyph(cp_layer, font.cp_sweep(line, 400, 400, 0, 0x2000))
 			])
 		}
-		font.CpBase{ base_gid: u16(7), paint: font.cp_colr_glyph(cp_base) },
+		font.CpBase{ base_gid: u16(7), paint: font.cp_colr_glyph(cp_base) }
 	]
 	bytes := font.build_colr_v1_paint(spec, font.CpVariation{}) or {
 		panic('layered spec refused: ${err}')

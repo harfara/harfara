@@ -56,7 +56,7 @@ const pairs = [
 		left:   'А'
 		right:  'В'
 		script: 'cyrl'
-	},
+	}
 ]
 
 // Pair is one pair of letters, the script it resolves under, and where the font has an opinion about it.

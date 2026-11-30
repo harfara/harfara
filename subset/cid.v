@@ -471,7 +471,7 @@ const cid_wide_ops = [
 	cid_op_private
 	cid_op_cid_count
 	cid_op_fd_array
-	cid_op_fd_select,
+	cid_op_fd_select
 ]
 
 fn cid_encode_dict(entries []CidDictEntry) ![]u8 {

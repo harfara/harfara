@@ -71,7 +71,7 @@ const rows = [
 		letter_spacing: 0.0
 		word_spacing:   0.0
 		line_height:    64.0
-	},
+	}
 ]
 
 const em_px = 32.0

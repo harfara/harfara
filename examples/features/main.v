@@ -72,7 +72,7 @@ const cases = [
 		feature: 'calt'
 		about:   'Cyrillic/Greek pass through calt unchanged; FiraCode covers latn/cyrl/grek'
 		font:    corpus.font('FiraCode-Variable.ttf')
-	},
+	}
 ]
 
 const em_px = 64.0

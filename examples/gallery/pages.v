@@ -37,7 +37,7 @@ pub const page_names = [
 	'Vertical text'
 	'Raster / subset'
 	'Emoji & variation'
-	'Glyph editor',
+	'Glyph editor'
 ]
 
 pub const page_descs = [
@@ -54,7 +54,7 @@ pub const page_descs = [
 	'One vertical column and its length'
 	'Coverage bitmap, subpixel offsets and a font subset'
 	'Variation selectors, text versus emoji glyphs'
-	'Drag a point, flip on-curve, rebuild the font',
+	'Drag a point, flip on-curve, rebuild the font'
 ]
 
 pub const dir_names = ['LTR', 'RTL', 'Auto']

@@ -97,7 +97,7 @@ fn ift_valid_iftp() ([]u8, []u8, []u8) {
 		format:  1
 		entries: [
 			font.IftPatchEntry{ tag: 'cmap', flags: font.ift_flag_replace, data: data_replace }
-			font.IftPatchEntry{ tag: 'DATA', flags: font.ift_flag_add, data: data_add },
+			font.IftPatchEntry{ tag: 'DATA', flags: font.ift_flag_add, data: data_add }
 		]
 	}
 	bytes := font.write_iftp(t) or { panic('write_iftp refused valid table: ${err}') }

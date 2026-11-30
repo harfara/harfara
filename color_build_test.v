@@ -80,7 +80,7 @@ fn cb_spec() []font.ColrV1Base {
 			base_gid: cb_base_a
 			paint:    font.colr_v1_layers([
 				font.colr_v1_glyph(cb_layer_c, font.colr_v1_solid(0, 0x4000))
-				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000)),
+				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000))
 			])
 		}
 		font.ColrV1Base{
@@ -88,7 +88,7 @@ fn cb_spec() []font.ColrV1Base {
 			paint:    font.colr_v1_layers([
 				font.colr_v1_glyph(cb_layer_e, font.colr_v1_solid(0, 0x4000)),
 			])
-		},
+		}
 	]
 }
 
@@ -135,7 +135,7 @@ fn cb_font(colr []u8, cpal []u8) []u8 {
 	b.set('loca', loca) or { panic(err) }
 	b.set('cmap', font.build_cmap4([
 		font.CmapMapping{ cp: 0x41, gid: int(cb_base_a) }
-		font.CmapMapping{ cp: 0x42, gid: int(cb_base_b) },
+		font.CmapMapping{ cp: 0x42, gid: int(cb_base_b) }
 	]) or { panic(err) }) or { panic(err) }
 	b.set('name', font.build_name_minimal('Color Build V1', 'Regular') or { panic(err) }) or { panic(err) }
 	b.set('COLR', colr) or { panic(err) }
@@ -228,10 +228,10 @@ fn test_cbc_paint_colr_glyph_format_11() {
 			base_gid: cb_base_a
 			paint:    font.colr_v1_layers([
 				font.colr_v1_glyph(cb_layer_c, font.colr_v1_solid(0, 0x4000))
-				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000)),
+				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000))
 			])
 		}
-		font.ColrV1Base{ base_gid: cb_base_b, paint: font.colr_v1_colr_glyph(cb_base_a) },
+		font.ColrV1Base{ base_gid: cb_base_b, paint: font.colr_v1_colr_glyph(cb_base_a) }
 	]
 	bytes := font.build_colr_v1(ref) or { panic('PaintColrGlyph writer refused: ${err}') }
 	assert cb_hex_of(bytes) == cb_colr_glyph_hex, 'PaintColrGlyph bytes moved from the recorded pin'
@@ -256,7 +256,7 @@ fn test_cbc_render_matches_python_source_over_twin() {
 	assert f.face.has_color(), 'the scratch face reports color'
 	for case in [
 		CbCase{ gid: 5, hex: cb_pixels5_hex, w: 7, h: 4, top: 4 }
-		CbCase{ gid: 7, hex: cb_pixels7_hex, w: 7, h: 7, top: 7 },
+		CbCase{ gid: 7, hex: cb_pixels7_hex, w: 7, h: 7, top: 7 }
 	] {
 		bm := f.face.render_color(case.gid, 8.0, 0, 0, 0, cb_fg())
 		assert bm.width == case.w && bm.height == case.h, 'gid ${case.gid} box moved'
@@ -318,7 +318,7 @@ fn test_cbc_refusals_name_their_reason() {
 			base_gid: cb_base_a
 			paint:    font.colr_v1_layers([
 				font.colr_v1_glyph(cb_layer_c, font.colr_v1_solid(2, 0x4000))
-				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000)),
+				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000))
 			])
 		},
 	]
@@ -336,7 +336,7 @@ fn test_cbc_refusals_name_their_reason() {
 			base_gid: cb_base_a
 			paint:    font.colr_v1_layers([
 				font.colr_v1_glyph(cb_layer_c, font.colr_v1_solid(0xffff, 0x4000))
-				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000)),
+				font.colr_v1_glyph(cb_layer_d, font.colr_v1_solid(1, 0x4000))
 			])
 		},
 	]
