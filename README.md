@@ -52,13 +52,13 @@ fn main() {
 | Part | Replaces | Status |
 | --- | --- | --- |
 | `harfara.ucd` | — (shared data) | Generated UCD tables, decoded once into `Properties`; case mapping included |
-| `harfara.font` | FreeType's loading side, fontTools' reading side | sfnt/TTC containers, WOFF1 and WOFF2 read, cmap, metrics, variation-store reading, text round-trip (14.1), the 14.8 internal autohinter, extended COLR v1 paints (14.7b) |
+| `harfara.font` | FreeType's loading side, fontTools' reading side | sfnt/TTC containers, WOFF1 read and WOFF2 read/write, cmap, metrics, variation-store reading, text round-trip (14.1), internal autohinter and opt-in bytecode VM, extended COLR v1 paints + clip boxes, Graphite reader |
 | `harfara.brotli` | brotli's decoder and encoder | Pure-V vendored subset: the decoder (with streaming callback) and a quality-5 LZ77 driver from upstream `encoder.v`/`lz.v`; no C code or native brotli |
 | `harfara.shape` | HarfBuzz core | Normalization, bidi, joining, GSUB/GPOS application, case mapping |
 | `harfara.layout` | Pango's layout math | Line breaking, wrapping, measuring, vertical lines and columns |
 | `harfara.raster` | FreeType's rendering side | Hinted box-and-fill, color, synth/LCD, stroker behind the same contract |
 | `harfara.inspect` | fontTools' reading side | Reports on tables, features, scripts, coverage, variable axes and instances |
-| `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; COLR v0 layer closure with record pruning, CPAL kept intact; directory-level `merge_fonts` (14.6c) |
+| `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; CID subset/merge, COLR v0 layer closure with record pruning, CPAL kept intact; directory-level `merge_fonts` (14.6c) |
 | `harfara.sources` | UFO/designspace source files | UFO v3 + designspace v5 read/write through a canonical XML writer (14.9) |
 | `harfara.glyphs` | Glyphs.app v3 source files | Leaf: v3 text read/write with canonical output, pinned to glyphsLib fixtures; unsupported structures refuse |
 | `harfara.validate` | fontbakery (narrow subset) | 11 stable-code structural checks with pass/warn/fail over every committed font (14.10) |
@@ -91,10 +91,11 @@ so there are no runtime tables to load and no network access is needed to build.
 
 - sfnt and TTC containers, WOFF1, and font collections. CFF1 is read,
   rasterized and subsetted; CFF2 is read, rasterized at any instance,
-  and subsetted (CID-keyed CFF is refused). Simple glyf outlines convert to
-  non-CID CFF1 (`font.glyf_to_cff`); non-CID CFF1 and CFF2 default-instance
-  outlines convert back to simple glyf (`font.cff_to_glyf`). Variable CFF2
-  instances are not converted (no VarStore/gvar writer).
+  and subsetted; CID-keyed CFF1 has its own subset/merge entry points.
+  Simple glyf outlines convert to non-CID CFF1 (`font.glyf_to_cff`); non-CID
+  CFF1 and CFF2 default-instance outlines convert back to simple glyf
+  (`font.cff_to_glyf`); single-axis CFF2 VarStores convert to a variable gvar
+  face (`font.cff2_to_gvar`).
 - Subsetting preserves glyph ids and closes over composites, substitutions,
   MATH and COLR v0 layers; pruned COLR records never name a dropped gid, and
   CPAL color records stay intact. COLR v1 is refused by the subsetter rather
@@ -178,7 +179,10 @@ Named here so that a caller is not surprised by them.
   puts it. A font that has only a `kern` table is drawn unkerned.
 - **AAT `morx`.** No corpus font carries it; the day one does, it gets a slice.
 - **HarfBuzz bindings, or a port of anything.** Every part is written from the specifications.
-- **Full font authoring.** HarfAra reads, subsets and reports on fonts; the 14.2 writers and the FEA compiler emit scratch tables, and 14.3h assembles all supported GSUB/GPOS rule kinds into one pinned scratch font, not a full authoring toolchain.
+- **Full font authoring.** HarfAra reads, subsets and reports on fonts.
+  `tools/buildfont.v` builds a static single-master sfnt from UFO/designspace
+  + FEA sources, and the in-memory writers emit scratch tables; interpolation,
+  composites, hinting and fontmake/AFDKO-class authoring are out of scope.
 - **GPU atlases and hidden caches.** `Font.rasterize` is pure in (font, gid,
   size, subpixel offset); the caller rasterizes into its own buffer and keeps
   its own cache. `shape.Cache` is that memo with the only honest key already in
@@ -821,8 +825,8 @@ font/builder.v      14.2a in-memory builder core: set(tag, bytes) per table, bui
 font/build_tables.v   14.2b fixed-size writers: build_head/build_maxp(_05)/build_hhea emit spec-layout bytes for Builder.set; 14.2c metrics + empty outlines: build_hmtx (long records + short tail bearings) and build_empty_glyf_loca (empty glyf, all-zero loca); 14.2d coverage + identity: build_cmap4 (sorted BMP segments, idDelta/glyphIdArray, shared (3,1)/(0,3) records) and build_name_minimal (four Windows Unicode name records, UTF-16BE) — together a font built from scratch loads, maps and names itself; 14.4a adds build_fvar (axis + instance specs to exact 16.16 Fixed, axisSize pinned to 20, zero or more named instances) and build_name_with_extras (sorted Windows-Unicode records above ID 6) so a scratch font reports axes and named instances through shape.Font, byte-pinned against FiraCode's fvar; 14.4a also adds build_gvar (minimal short-offset gvar with one embedded peak tuple per glyph, shared all-points run, zero/byte/word delta runs, zero tuples skipped)
 font/instancer.v     14.4a static instance: instantiate_static(font_bytes, coords) bakes one coordinate per axis into glyf/loca/hmtx, drops fvar/gvar/avar/HVAR (HVAR advances authoritative), re-encodes simple glyphs with carried on-curve bits; result loads through shape.Font with is_variable() false, varLib static=True pinned; 14.4b partial instance: instantiate_partial(font_bytes, axis_limits) pins named axes (AxisLimit{tag, coord}), keeps glyf/loca/hmtx, rebuilds gvar on the remaining axes with pinned tent scalars folded into deltas (fully pinned tuples become gain tuples), reduces fvar/avar and drops HVAR, so the product stays variable with the reduced axes; all axes pinned folds to static; var_read_avar also reads plain avar 2.0 segment maps, refusing cross-axis avar2 stores
 font/outline_conv.v  14.5a glyf → non-CID CFF1: glyf_to_cff(font_bytes) flattens composites, converts quadratics to cubics (implied midpoints, 2/3 controls, var_ot_round), writes unoptimized Type 2 charstrings (rmoveto/rlineto/rrcurveto/endchar, no width) and a minimal CFF table (empty String/Global Subrs INDEXes, format-0 charset, width defaults zero), then assembles an OTTO with head/hhea/maxp(0.5)/hmtx/cmap/name/CFF and no glyf/loca; pub helpers quad_to_cubic/encode_charstring/cff_write_index/cff_dict_int/build_cff_table; byte and decompiler pins against fontTools 4.66.1 plus ink-box/alpha parity at 16/32/64px
-                      14.5b CFF/CFF2 → glyf: cff_to_glyf(font_bytes) accepts non-CID CFF1 and the CFF2 default instance, fits each cubic with a port of cu2qu at 1 design unit (n quadratics, implied on-curve midpoints, otRound once), writes simple glyphs with the instancer's RLE encoder and a short-or-long loca with even-offset padding, then assembles 0x00010000 with head/hhea/maxp(1.0)/hmtx/cmap/name/glyf/loca; gids, advances and names preserved; pub helpers cubic_to_quad/cq_curve_to_quad/write_simple_glyph/build_glyf_loca; Cu2QuPen point pins and engine read-back on two committed OTFs, exact ink boxes plus pinned coverage sums at 16/32/64px, CID/out-of-range refusals and control/loca break-fix controls; CFF2 VarStore conversion is deferred
-font/fea.v      feature compiler: compile_fea(text, glyph_order) turns languagesystem/classes/feature/lookup declarations into parseable GSUB/GPOS; 14.3a emitted no-op scaffolds, 14.3b adds SingleSubst f1 (uniform delta) / f2 (explicit substitutes), 14.3c adds LigatureSubst f1 (sorted coverage, sets in coverage order, longest rule first) for `sub A B [..] by C;`, 14.3d adds ChainContextSubst f3 for `sub A' lookup L1 B;` and `sub A B' lookup L1;` (marked input glyph, one lookahead/backtrack glyph, record naming a standalone nested lookup); 14.3e adds GPOS SinglePos f1 for `pos A 30;` (xAdvance) and `pos A <-5 10 0 0>;` (nonzero placement/advance fields only, sorted coverage); 14.3f adds GPOS PairPos f1 for `pos A B -40;` (sorted first-glyph coverage, PairSets in coverage order, records interleaved as secondGlyph+Value1 with vf2=0, sorted by second glyph); 14.3h installs both halves in one scratch font and pins all five rule kinds against fontTools/HB with a checksum, textfont symmetry, one-rule edit and rule-deletion gate; class operands (PairPos f2), contextual `pos` (14.3g deferred), `ignore` and other contextual forms are still refused
+                      14.5b CFF/CFF2 → glyf: default-instance conversion with cu2qu-style fitting, simple-glyf RLE writer and short/long loca; fontTools pins, ink parity, break-fix controls. Single-axis CFF2 VarStore conversion lives in font/cff2var.v
+font/fea.v      FEA subset → GSUB (single/ligature/chain-context) and GPOS (single/pair); contextual `pos A' lookup L1 B;` has its own compiler in font/fea_contextpos.v
 brotli/           module harfara.brotli: pure-V vendored decoder and encoder (no C, no native brotli); WOFF2 read and write both use it
 font/cmap.v       codepoint to glyph
 font/face.v       loads GDEF, GSUB and GPOS for a font

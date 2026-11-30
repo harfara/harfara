@@ -29,8 +29,8 @@ writer/renderer. The `Font`/`FontSet`/`Glyph` wrappers and layout live in `shape
 | `harfara.raster` | FreeType's rendering side, fontstash/stb_truetype coverage | `GlyphBitmap` behind the box-and-fill contract `box_only`/`render_into` define; hinted engine, color, synth/LCD and stroking landed (7.7/8.5/8.6). Packing, quantize/gamma/blur and quads live in `raster/pack.v`, `raster/quantize.v`, `layout/iterator.v` as caller-owned generics with no FONS types. The box and fill calls stay methods on `font.Face` because methods live in the type's own module, so `font` imports the leaf `raster` for the data they trade in. |
 | `harfara.inspect` | fontTools introspection (read side) | The inspection API on `shape.Font` in `shape/inspect.v`, not a separate part: eighteen `Font` methods, and a thin `inspect/` of free functions would cycle `shape` → `inspect` → `shape` through the return type. |
 | `harfara.subset` | fontTools subsetter | `subset/` behind `subset_font(font, seed)` with `tools/subset.v` as the CLI;
-glyf, CFF and non-CID CFF2 rebuilds landed (verbatim keep, CID-keyed CFF refused
-with the reason), plus COLR v0 layer closure with record pruning and the 14.6c
+glyf, CFF and CFF2 rebuilds landed (verbatim keep), CID-keyed CFF through its
+own subset/merge entry points, plus COLR v0 layer closure with record pruning and the 14.6c
 directory-level `merge_fonts`. `Font.data()` returns the parsed bytes; the closure rebuilds and the tool verifies by reloading. |
 | providers | fontconfig / Core Text / DirectWrite | Per-OS font lookup, optional, never linked by default. Linux (fontconfig) resolves a family and reports the matched family beside the path, plus ranked sort with charset/language coverage (8.8); Core Text and DirectWrite are Phase 7.8, each pinned on its own OS and answering none elsewhere. |
 | `harfara.sources` | UFO/designspace source I/O | Leaf with no harfara imports: UFO v3 fontinfo/layers/GLIF and designspace v5 axes/sources/instances, through a canonical sorted-attribute XML writer. Glyphs format stays out (closed spec). |

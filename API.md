@@ -426,9 +426,8 @@ fitter, one cubic → n quadratics at one design unit by default, implied
 on-curve midpoints left implicit), `cq_curve_to_quad(c []CqVec, max_err) ![]CqVec`
 (the unrounded fit), `write_simple_glyph(&GlyfOutline) ![]u8`, and
 `build_glyf_loca(glyphs) !([]u8, []u8, bool)` (padded bodies, offsets and the
-loca format). CID-keyed CFF, TrueType input and malformed outlines are refused;
-variable CFF2 instances stay out of scope because there is no VarStore/gvar
-writer to carry them.
+loca format). CID-keyed CFF, TrueType input on the CFF writer and malformed outlines are
+refused; single-axis CFF2 VarStore conversion lives in `font/cff2var.v`.
 
 14.7a adds color table building in `font/color.v`: `build_cpal_v0(palettes,
 num_entries) ![]u8` takes red-first `CpalColor` palettes and writes CPAL v0
@@ -504,7 +503,9 @@ are compiled separately — one source mixing `sub` and `pos` is refused — and
 scratch font built from the 14.2 writers. That font sums to 0xB1B0AFBA, round-trips byte-symmetrically
 through `textfont_dump` / `textfont_load`, and shapes all five rule kinds to fontTools 4.66.1 /
 HarfBuzz 0.56.2 pins at once. A one-rule byte edit moves only that rule's pinned rows; deleting the
-SinglePos rule leaves `kern` declared with the effect absent. GPOS contextual `pos` remains deferred.
+SinglePos rule leaves `kern` declared with the effect absent. Contextual
+`pos` is compiled by `compile_fea_contextpos` and installed alongside the
+other GPOS rules.
 
 ### providers (optional, never linked by default)
 
@@ -532,9 +533,9 @@ subset.merge_fonts(a, b []u8) ![]u8                    // directory-level union;
 subset.spans_of(font) map[string]Span
 ```
 
-glyf, CFF and CFF2 rebuilds land; CID-keyed CFF is refused with the reason.
-`.notdef` is always kept. The result loads back through `load_font_bytes`; the
-tool verifies by reloading.
+glyf, CFF and CFF2 rebuilds land; CID-keyed CFF has its own `subset_cid_font`
+and `merge_cid_fonts` entry points. `.notdef` is always kept. The result loads
+back through `load_font_bytes`; the tool verifies by reloading.
 
 The glyph closure runs composites, substitutions, MATH and COLR v0 layers to a
 fixpoint. A kept COLR base pulls in every layer outline it paints, and the
