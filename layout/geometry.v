@@ -1,7 +1,5 @@
 module layout
 
-import harfara.shape
-
 // Text geometry: hit testing, carets and selection rectangles.
 //
 // A laid-out line is glyphs in visual order, ready to draw. An editor needs
@@ -59,13 +57,13 @@ pub:
 	h f64
 }
 
-// caret_stop is one visual slot boundary: the axis coordinate where two
+// CaretStop is one visual slot boundary: the axis coordinate where two
 // glyphs meet (or the line's edge), one logical caret it is a stop for, and
 // the cluster span it touches for snapping positions no stop names.
 // Interior boundaries — two glyphs of one cluster — carry at -1 and are
 // never stops. A bidi seam carries two stops at one coordinate, one per
 // side, because the boundary ends two runs at once.
-struct caret_stop {
+struct CaretStop {
 	pos f64
 	at  int
 	lo  int
@@ -81,11 +79,11 @@ struct caret_stop {
 // glyph (a + 1) and the near edge of the right one, strong side first. The
 // line ends read their own glyph's flag: a right-to-left edge counts from
 // the other side, the way the paragraph direction counts it.
-fn (line &Line) caret_stops() []caret_stop {
+fn (line &Line) caret_stops() []CaretStop {
 	n := line.glyphs.len
 	if n == 0 {
 		return [
-			caret_stop{
+			CaretStop{
 				pos: 0
 				at:  0
 				lo:  0
@@ -95,13 +93,13 @@ fn (line &Line) caret_stops() []caret_stop {
 	}
 	ltr_para := line.paragraph_level & 1 == 0
 	clusters := line.glyph_clusters()
-	mut out := []caret_stop{cap: n + 2}
+	mut out := []CaretStop{cap: n + 2}
 	for s in 0 .. n + 1 {
 		at := line.axis_at(s)
 		if s == 0 {
 			c0 := clusters[0]
 			pos := if line.glyphs[0].rtl { c0 + 1 } else { c0 }
-			out << caret_stop{
+			out << CaretStop{
 				pos: at
 				at:  pos
 				lo:  c0
@@ -110,7 +108,7 @@ fn (line &Line) caret_stops() []caret_stop {
 		} else if s == n {
 			cl := clusters[n - 1]
 			pos := if line.glyphs[n - 1].rtl { cl } else { cl + 1 }
-			out << caret_stop{
+			out << CaretStop{
 				pos: at
 				at:  pos
 				lo:  cl
@@ -120,7 +118,7 @@ fn (line &Line) caret_stops() []caret_stop {
 			a := clusters[s - 1]
 			b := clusters[s]
 			if a == b {
-				out << caret_stop{
+				out << CaretStop{
 					pos: at
 					at:  -1
 					lo:  a
@@ -131,26 +129,26 @@ fn (line &Line) caret_stops() []caret_stop {
 				lo := if a < b { a } else { b }
 				hi := if a > b { a } else { b }
 				if ltr_para {
-					out << caret_stop{
+					out << CaretStop{
 						pos: at
 						at:  a + 1
 						lo:  lo
 						hi:  hi
 					}
-					out << caret_stop{
+					out << CaretStop{
 						pos: at
 						at:  right
 						lo:  lo
 						hi:  hi
 					}
 				} else {
-					out << caret_stop{
+					out << CaretStop{
 						pos: at
 						at:  right
 						lo:  lo
 						hi:  hi
 					}
-					out << caret_stop{
+					out << CaretStop{
 						pos: at
 						at:  a + 1
 						lo:  lo
@@ -160,7 +158,7 @@ fn (line &Line) caret_stops() []caret_stop {
 			} else {
 				lo := if a < b { a } else { b }
 				hi := if a > b { a } else { b }
-				out << caret_stop{
+				out << CaretStop{
 					pos: at
 					at:  hi
 					lo:  lo
@@ -242,7 +240,7 @@ pub fn (line &Line) hit_test(x f64, y f64) Hit {
 
 // slot_at maps a visual slot number to its index in the stops list. Seams
 // carry two stops at one coordinate, so a slot number is not a list index.
-fn (line &Line) slot_at(s int, stops []caret_stop) int {
+fn (line &Line) slot_at(s int, stops []CaretStop) int {
 	if s >= line.glyphs.len {
 		return stops.len - 1
 	}
@@ -259,7 +257,7 @@ fn (line &Line) slot_at(s int, stops []caret_stop) int {
 // stops at one coordinate; the side the point approaches from wins — from
 // the left names the left run's end, from the right the right run's near
 // edge — and an exact hit leans with the paragraph direction.
-fn (line &Line) hit_at_slot(stops []caret_stop, slot int, p f64, from_left bool) Hit {
+fn (line &Line) hit_at_slot(stops []CaretStop, slot int, p f64, from_left bool) Hit {
 	mut at_slot := slot
 	// An interior boundary — two glyphs of one cluster — is not a caret:
 	// fall to the nearest real stop, ties to the earlier edge.
