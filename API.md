@@ -218,6 +218,22 @@ ops := layout.break_opportunities(ctx, cps, mandatory_first)                   /
 line := layout.ellipsize_line(ctx, cps, base_dir, fs, em_px, max_width, &opts, mode)
 ```
 
+### String entry points
+
+Every call above takes `[]rune` and reports clusters as indices into it.
+The `_str` twins take a V `string` and decode it with `text.runes()` —
+each invalid byte becomes one U+FFFD, never a panic — so `byte_offset_of_rune`
+maps any answer back to source bytes:
+
+```v
+line := layout.layout_paragraph_str(ctx, text, base_dir, fs, em_px)          // Line
+line := layout.layout_paragraph_str_with(ctx, text, base_dir, fs, em_px, &opts)
+lines := layout.wrap_paragraph_str(ctx, text, base_dir, fs, em_px, max_width) // []WrappedLine
+// ..._str_with, ..._str_with_policy, ellipsize_line_str, measure_paragraph_str(_with),
+// break_opportunities_str — one for each rune form above
+off := layout.byte_offset_of_rune(text, idx)   // byte offset of rune idx, -1 when out of range
+```
+
 - `cps []rune` is the caller's text; `base_dir` is `shape.Direction` (`.ltr`,
   `.rtl`, `.auto` reads the first strong character). Direction is an argument, not
   an option — one source for one decision.
@@ -263,6 +279,7 @@ pub struct Line {
     ascent, descent f64    // ink extent, marks included
     paragraph_level u8     // even = LTR, odd = RTL
     line_height f64        // resolved baseline-to-baseline distance
+    vertical bool          // one vertical column, not one horizontal line
 }
 
 pub struct WrappedLine { line Line; from int; to int }   // half-open input range
@@ -273,12 +290,26 @@ pub struct Glyph {
     gid u16; advance f64; x f64; y f64
     cluster int      // index of the input character this glyph came from
     is_mark bool     // shares its base's position, no advance
+    rtl bool         // glyph belongs to a right-to-left run
 }
 ```
 
 `g.cluster` maps a glyph back to the text / a caret position; a ligature reports
 the first character it covers. To split a line you already have, filter glyphs on
 `cluster`, not on a glyph index.
+
+### Text geometry: hit testing, carets, selections
+
+Line coordinates: x from the line's left edge, y down from the baseline.
+Carets are logical positions 0..n; a click maps to the nearest boundary, a
+position inside a ligature snaps to the fusion's reachable edge, and a bidi
+seam names the paragraph side first:
+
+```v
+hit := line.hit_test(x, y)               // Hit{ index, trailing, x, y }
+cx, cy := line.caret_xy(pos)             // (x, 0), or (0, y) down a column
+rects := line.selection_rects(start, end) // []SelectionRect, one per visual run
+```
 
 ### Text segmentation and iterators
 

@@ -128,6 +128,13 @@ so there are no runtime tables to load and no network access is needed to build.
   through any `BreakPolicy` — UAX #14 alone by default.
 - A variable font's axes and named instances, read off fvar and the name table.
 - A glyph's box and its coverage bitmap.
+- String entry points over every rune-indexed call (`layout_paragraph_str`,
+  `wrap_paragraph_str_with_policy`, `measure_paragraph_str`,
+  `break_opportunities_str`, ...), with `byte_offset_of_rune` mapping any
+  cluster back to source UTF-8 bytes.
+- Text geometry for editors: hit testing, caret positions and selection
+  rectangles on horizontal lines and vertical columns, with bidi seams
+  naming the paragraph side first and no caret ever splitting a ligature.
 
 ### Emoji and variation sequences
 

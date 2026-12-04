@@ -32,8 +32,9 @@ const glyph_memo_slots = 64
 
 // shaped_glyphs_for answers the memo slot for this shaped glyph, resolving
 // and storing it on the first miss. A hit returns the stored slice directly:
-// the only caller iterates it by value, sets .cluster on the copy and appends
-// that copy, so the backing array is never written.
+// the only caller iterates it with `mut`, stamps .cluster and .rtl on each
+// element and appends that copy, so every use re-stamps the shared backing
+// before reading it and no stale field survives from the previous use.
 fn shaped_glyphs_for(mut memo []ShapedGlyphMemoEntry, fs &shape.FontSet, ctx &shape.Context, sg shape.ShapedGlyph, em_px f64) []shape.Glyph {
 	if sg.cps.len != 1 || sg.base.len != 1 || sg.selectors.len != 0 {
 		return fs.shaped_glyphs(ctx, sg, em_px)
