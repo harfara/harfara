@@ -57,6 +57,16 @@ pub mut:
 	// gets the smaller number here and clips the ink itself, because an engine that shrank the ascent to
 	// fit a request would be reporting a box it cannot measure.
 	line_height f64
+	// vertical says the line is one vertical column rather than one horizontal
+	// line: glyphs run top to bottom, Line.width is the column width and
+	// Line.height its length. It is a field rather than an inference because
+	// nothing else on the line says so reliably — height is zero for an empty
+	// column too, and marks carry y offsets in horizontal lines as well — and
+	// a caller reading the axis wrong would place every caret and selection
+	// on the wrong one. The geometry calls in geometry.v read this flag; a
+	// Line built before it existed reads as horizontal, which is what every
+	// such line was.
+	vertical bool
 }
 
 // Align is where a line sits in the width it was given, in visual coordinates:
@@ -361,6 +371,17 @@ fn layout_paragraph_inner(ctx &shape.Context, cps []rune, base_dir shape.Directi
 				// to put next to it.
 				offset := g.start + j
 				mut cluster := sub_idx[g.start]
+				// The run's direction rides the same decomposed index the
+				// cluster does: the embedding level of the letter itself,
+				// not of the run's first letter. A mixed-direction sequence
+				// shapes its runs together, so the first letter's direction
+				// is the paragraph's, not every glyph's; reading the level
+				// per glyph is what tells a seam from a fusion later.
+				// Substitution copies glyphs whole, which carries the flag
+				// through fused and split products alike.
+				if sub_idx[g.start] < bidi.levels.len {
+					out.rtl = bidi.levels[sub_idx[g.start]] & 1 == 1
+				}
 				if offset < sub_idx.len {
 					decomposed_at := sub_idx[offset]
 					if decomposed_at < origin.len {
@@ -417,6 +438,7 @@ fn layout_paragraph_inner(ctx &shape.Context, cps []rune, base_dir shape.Directi
 			place_glyphs(placed, bidi, origin)
 		}
 		paragraph_level: bidi.paragraph_level
+		vertical:        options.vertical
 	}
 	// Tabs expand after placing and before marks anchor: the pen the stops
 	// are read against is the placed one, and a mark on a letter after a tab

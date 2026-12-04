@@ -54,6 +54,16 @@ pub mut:
 	// FontSet. It is none only when the chain was empty. The caller needs it to rasterise,
 	// and the font carries the units the advance was scaled from.
 	font ?&Font
+	// rtl says the glyph belongs to a right-to-left run: the embedding level
+	// of its isolating run sequence is odd. It is stamped per glyph where
+	// runs are shaped, from the level of the letter itself, and every
+	// transform after that copies the glyph whole, so the flag travels with
+	// it untouched. Geometry reads it to tell a bidi seam — two runs
+	// meeting — from a fusion inside one run, which cluster arithmetic
+	// alone cannot do: reordering puts non-adjacent clusters next to each
+	// other with either sign. A glyph built outside the pipeline reads as
+	// left-to-right, which is what every such glyph was.
+	rtl bool
 }
 
 // glyph_for looks a codepoint up in one font and returns it with its advance at this em

@@ -306,7 +306,14 @@ pub fn kern_pairs(mut glyphs []shape.Glyph, em_px f64, script string, lang strin
 		scale := em_px / f64(fa.face.units_per_em)
 		// y is positive upwards in the font and downwards on the line, as in
 		// position_marks, so it is flipped here rather than at the callers.
-		if rtl {
+		// The fold lands on the visually first glyph of the pair: in a
+		// right-to-left run that is the second glyph in logical order.
+		// The pair's own run flags name its direction; a pair straddling
+		// two runs keeps the caller's direction, the way it always did —
+		// such a pair is not visually adjacent, so no rule reaches it
+		// either way and the choice is unobservable.
+		pair_rtl := if a.rtl == b.rtl { a.rtl } else { rtl }
+		if pair_rtl {
 			glyphs[i + 1].advance += f64(x) * scale
 			glyphs[i + 1].y -= f64(y) * scale
 		} else {
@@ -352,7 +359,11 @@ pub fn vkern_pairs(mut glyphs []shape.Glyph, em_px f64, script string, lang stri
 		lk := gpos_pair_lookups_for(mut pair_memo, fa, script, lang)
 		off := gpos.vkern_offset_in(a.gid, b.gid, lk.vkrn) or { continue }
 		scale := em_px / f64(fa.face.units_per_em)
-		if rtl {
+		// The fold lands on the visually first glyph of the pair, the way
+		// kern_pairs folds: the pair's own run flags where they agree, the
+		// caller's direction where a boundary pair straddles two runs.
+		pair_rtl := if a.rtl == b.rtl { a.rtl } else { rtl }
+		if pair_rtl {
 			glyphs[i + 1].advance += f64(off.y) * scale
 		} else {
 			glyphs[i].advance += f64(off.y) * scale

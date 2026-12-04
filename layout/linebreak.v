@@ -2155,6 +2155,12 @@ fn hyphen_split(full &Line, ops []BreakOpportunity, from int, stop int, max_widt
 fn cut_hyphenated(full &Line, from int, stop int, vertical bool, hy_gid u16, hy_adv f64, hy_font &shape.Font) Line {
 	mut line := slice_for_break(full, from, stop, vertical)
 	if !vertical {
+		// The hyphen rides the kept word's run: stamping the run's
+		// direction keeps geometry from reading the new edge as a seam.
+		mut hy_rtl := full.paragraph_level & 1 == 1
+		if line.glyphs.len > 0 {
+			hy_rtl = line.glyphs[line.glyphs.len - 1].rtl
+		}
 		line.glyphs << shape.Glyph{
 			gid:      hy_gid
 			advance:  hy_adv
@@ -2165,6 +2171,7 @@ fn cut_hyphenated(full &Line, from int, stop int, vertical bool, hy_gid u16, hy_
 			form:     .isolated
 			base_gid: 0
 			font:     hy_font
+			rtl:      hy_rtl
 		}
 		line.width += hy_adv
 	}
@@ -2193,8 +2200,9 @@ fn align_wrapped(ctx &shape.Context, mut out []WrappedLine, cps []rune, base_dir
 // ellipsis_glyph is one ellipsis drawn at the pen: the cluster names the cut
 // position, which is where the missing text starts (end, middle) or resumes
 // (start). It mirrors the hyphen glyph cut_hyphenated appends, down to the
-// isolated form.
-fn ellipsis_glyph(gid u16, adv f64, x f64, cluster int, font &shape.Font) shape.Glyph {
+// isolated form. rtl names the run the ellipsis rides — the cut edge's own
+// run, passed by the caller — so the new edge never reads as a seam.
+fn ellipsis_glyph(gid u16, adv f64, x f64, cluster int, font &shape.Font, rtl bool) shape.Glyph {
 	return shape.Glyph{
 		gid:      gid
 		advance:  adv
@@ -2205,6 +2213,7 @@ fn ellipsis_glyph(gid u16, adv f64, x f64, cluster int, font &shape.Font) shape.
 		form:     .isolated
 		base_gid: 0
 		font:     font
+		rtl:      rtl
 	}
 }
 
@@ -2266,7 +2275,7 @@ pub fn ellipsize_line(ctx &shape.Context, cps []rune, base_dir shape.Direction, 
 			descent:     full.descent
 			line_height: full.line_height
 		}
-		lone.glyphs << ellipsis_glyph(el_gid, el_adv, 0, 0, el_font)
+		lone.glyphs << ellipsis_glyph(el_gid, el_adv, 0, 0, el_font, full.paragraph_level & 1 == 1)
 		lone.width = el_adv
 		return lone
 	}
@@ -2279,7 +2288,11 @@ pub fn ellipsize_line(ctx &shape.Context, cps []rune, base_dir shape.Direction, 
 			}
 		}
 		mut line := slice_for_range(full, 0, cut)
-		line.glyphs << ellipsis_glyph(el_gid, el_adv, line.width, cut, el_font)
+		mut el_rtl := full.paragraph_level & 1 == 1
+		if line.glyphs.len > 0 {
+			el_rtl = line.glyphs[line.glyphs.len - 1].rtl
+		}
+		line.glyphs << ellipsis_glyph(el_gid, el_adv, line.width, cut, el_font, el_rtl)
 		line.width += el_adv
 		return line
 	}
@@ -2295,7 +2308,11 @@ pub fn ellipsize_line(ctx &shape.Context, cps []rune, base_dir shape.Direction, 
 		for mut g in line.glyphs {
 			g.x += el_adv
 		}
-		line.glyphs.insert(0, ellipsis_glyph(el_gid, el_adv, 0, keep, el_font))
+		mut el_rtl := full.paragraph_level & 1 == 1
+		if line.glyphs.len > 0 {
+			el_rtl = line.glyphs[0].rtl
+		}
+		line.glyphs.insert(0, ellipsis_glyph(el_gid, el_adv, 0, keep, el_font, el_rtl))
 		line.width += el_adv
 		return line
 	}
@@ -2326,11 +2343,20 @@ pub fn ellipsize_line(ctx &shape.Context, cps []rune, base_dir shape.Direction, 
 		line_height: full.line_height
 	}
 	ltr := full.paragraph_level % 2 == 0
+	// The ellipsis rides the cut edge's own run: head's end in either
+	// direction, tail's start when the head is empty, the paragraph
+	// direction when both are.
+	mut el_rtl := full.paragraph_level & 1 == 1
+	if head.glyphs.len > 0 {
+		el_rtl = head.glyphs[head.glyphs.len - 1].rtl
+	} else if tail.glyphs.len > 0 {
+		el_rtl = tail.glyphs[0].rtl
+	}
 	if ltr {
 		for g in head.glyphs {
 			line.glyphs << g
 		}
-		line.glyphs << ellipsis_glyph(el_gid, el_adv, head.width, a, el_font)
+		line.glyphs << ellipsis_glyph(el_gid, el_adv, head.width, a, el_font, el_rtl)
 		for mut g in tail.glyphs {
 			g.x += head.width + el_adv
 			line.glyphs << g
@@ -2339,7 +2365,7 @@ pub fn ellipsize_line(ctx &shape.Context, cps []rune, base_dir shape.Direction, 
 		for g in tail.glyphs {
 			line.glyphs << g
 		}
-		line.glyphs << ellipsis_glyph(el_gid, el_adv, tail.width, a, el_font)
+		line.glyphs << ellipsis_glyph(el_gid, el_adv, tail.width, a, el_font, el_rtl)
 		for mut g in head.glyphs {
 			g.x += tail.width + el_adv
 			line.glyphs << g
@@ -2423,6 +2449,7 @@ pub fn slice_for_column(full &Line, from int, to int) Line {
 	mut line := Line{
 		width:       full.width
 		line_height: full.line_height
+		vertical:    true
 	}
 	mut kept := []shape.Glyph{}
 	for g in full.glyphs {
