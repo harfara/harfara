@@ -83,6 +83,20 @@ pub enum Align {
 // What is not here is a direction. That is the base_dir argument of layout_paragraph and its
 // siblings, and adding it here as well would leave two sources for one decision with no stated
 // precedence, which is the kind of thing that works until a caller sets the one that is ignored.
+
+// KernOptions are the caller's choices about legacy `kern` handling.
+//
+// use_legacy_kern applies the font's legacy `kern` table (format 0
+// ordered pairs, Microsoft variant) to pairs no GPOS rule covers, and
+// to every pair of a font with no GPOS at all. False (the default)
+// ignores the table entirely, even when it is the font's only kerning.
+// A font that kerns a pair through GPOS is never double-kerned: GPOS
+// speaks first and the legacy value fills the gaps it leaves.
+pub struct KernOptions {
+pub mut:
+	use_legacy_kern bool
+}
+
 pub struct LayoutOptions {
 pub mut:
 	// features are the discretionary OpenType features to apply after the required ones, which
@@ -158,6 +172,11 @@ pub mut:
 	// mechanism: every tab keeps its font advance exactly as before. Only
 	// horizontal lines expand tabs; vertical columns ignore this.
 	tab_stops []f64
+	// legacy_kern reads the legacy `kern` table for pairs GPOS leaves
+	// alone. Disabled by default, which kerns from GPOS alone exactly as
+	// every line laid out before this control: old fonts that carry only
+	// a `kern` table draw unkerned unless the caller asks.
+	legacy_kern KernOptions
 }
 
 // indic_visual reorders a shaping run into visual order for the Indic
@@ -393,7 +412,7 @@ fn layout_paragraph_inner(ctx &shape.Context, cps []rune, base_dir shape.Directi
 			vkern_pairs(mut run_glyphs, em_px, script, lang, rtl)
 			single_positions(mut run_glyphs, em_px, script, lang, options.features, true)
 		} else {
-			apply_gpos_in_fonts(mut run_glyphs, em_px, script, lang, options.features, rtl)
+			apply_gpos_in_fonts(mut run_glyphs, em_px, script, lang, options.features, rtl, options.legacy_kern.use_legacy_kern)
 		}
 		prof.end(.gpos, gp_start, run_glyphs.len)
 		for glyph in run_glyphs {

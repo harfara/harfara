@@ -133,6 +133,8 @@ kept apart from the pipeline that applies them.
 font.kerns(script, lang) bool
 font.kern_offset(left_gid, right_gid, script, lang) ?font.Offset2
 font.vkern_offset(left_gid, right_gid, script, lang) ?font.Offset2   // vertical
+font.has_legacy_kern() bool
+font.legacy_kern_offset(left_gid, right_gid) ?int   // design units; GPOS-silent pairs only, behind KernOptions
 font.context_placement(gids []u16, left, right, script, lang) ?font.Offset2
 font.contextually_positions(script, lang) bool
 font.mark_offset(mark_gid, base_gid, base_is_mark) ?font.Offset2
@@ -249,6 +251,7 @@ default — `calt`/`liga`/`clig` on, everything else off):
 | `align_width` | `f64` | target width for a single line (wrapped lines use the wrap width) |
 | `wrap_mode` | `WrapMode` | `.word` `.char` `.word_char` |
 | `tab_stops` | `[]f64` | visual x positions a tab advances to (empty disables) |
+| `legacy_kern` | `KernOptions` | legacy `kern` table; off by default, fills only GPOS gaps |
 
 Justify stretches spaces, except on a uniform Arabic line where it inserts U+0640
 tatweels at joining gaps and re-lays the text. The last wrapped line stays flush.

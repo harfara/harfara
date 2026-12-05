@@ -456,9 +456,40 @@ pub fn (f &Font) single_adjustment(gid u16, script string, lang string, extra []
 }
 
 // kerns reports whether the font has any pair adjustment for a script.
+//
+// This is the GPOS answer only: a legacy `kern` table is not counted,
+// because the engine does not apply it unless the caller asks (see
+// KernOptions). A font with only a `kern` table reports false here and
+// true from has_legacy_kern below.
 pub fn (f &Font) kerns(script string, lang string) bool {
 	gpos := f.face.gpos or { return false }
 	return gpos.has_kerning(script, lang)
+}
+
+// has_legacy_kern reports whether the font carries a usable legacy
+// `kern` table: horizontal format-0 pairs (see new_kern). A font with
+// only this table is drawn unkerned by default; the legacy pairs apply
+// only behind KernOptions.use_legacy_kern.
+pub fn (f &Font) has_legacy_kern() bool {
+	if _ := f.face.kern {
+		return true
+	}
+	return false
+}
+
+// legacy_kern_offset answers the legacy adjustment for one pair of glyph
+// ids, in design units: negative tightens, positive opens. The order is
+// the text's own, the way kern_offset reads its pairs. None means the
+// table names no rule for this pair, or the font carries no usable
+// table at all.
+//
+// Unlike kern_offset this takes no script: the `kern` table has no
+// script or language records, which is the whole reason GPOS replaced
+// it. A font that kerns one script differently from another cannot say
+// so here.
+pub fn (f &Font) legacy_kern_offset(left_gid u16, right_gid u16) ?int {
+	kern := f.face.kern or { return none }
+	return kern.offset_for(left_gid, right_gid)
 }
 
 // context_placement returns what the font says about a pair of adjacent glyphs in a run, where the
