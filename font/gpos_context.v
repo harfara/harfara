@@ -341,6 +341,9 @@ pub fn parse_chain_glyph_rule(r &Reader, at int) ?ChainGlyphRule {
 	return rule
 }
 
+// parse_chain_position reads one chaining-context positioning subtable in
+// format 3 (coverage only): the kind whose pattern is a list of coverages
+// rather than classes or glyph ids. Any other format is a different reader.
 pub fn parse_chain_position(r &Reader, at int) ?ChainPosition {
 	if r.u16_at(at) != 3 {
 		return none

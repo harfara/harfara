@@ -784,6 +784,10 @@ fn var_skip_deltas(data []u8, at int, count int) !int {
 	return pos
 }
 
+// var_gvar_deltas answers one glyph's x and y tuple deltas at blended
+// coordinates: one entry per outline point, in 26.6 units. Mismatched
+// inputs are an error, not a partial answer, because a delta list of the
+// wrong length would move the wrong points.
 pub fn var_gvar_deltas(gvar []u8, axis_tags []string, gid int, blended []f64, base_xs []int, base_ys []int, end_pts []int) !([]i64, []i64) {
 	point_count := base_xs.len
 	if base_ys.len != point_count {

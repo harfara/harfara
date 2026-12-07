@@ -138,6 +138,9 @@ pub fn strong_at(types []ucd.BidiClass, pos int) ucd.BidiClass {
 	return .class_none
 }
 
+// is_isolate_or_pdi reports whether a bidi class opens or closes an
+// isolate (LRI, RLI, FSI) or pops one (PDI): the four classes the isolate
+// machinery treats as a unit rather than as strong or weak characters.
 pub fn is_isolate_or_pdi(c ucd.BidiClass) bool {
 	return c in [.lri, .rli, .fsi, .pdi]
 }

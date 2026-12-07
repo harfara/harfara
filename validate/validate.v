@@ -181,10 +181,14 @@ pub fn validate_file(path string) !Summary {
 	return validate(data)
 }
 
+// has_failures reports whether any check failed: the suite's red answer,
+// distinct from warnings a caller may accept.
 pub fn (s &Summary) has_failures() bool {
 	return s.failures > 0
 }
 
+// has_warnings reports whether any check warned: worth reading, but not
+// a failure.
 pub fn (s &Summary) has_warnings() bool {
 	return s.warnings > 0
 }

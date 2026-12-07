@@ -196,6 +196,8 @@ pub interface BreakPolicy {
 // wrap_paragraph_with has always done.
 pub struct Uax14Breaks {}
 
+// opportunities answers the break positions under the default policy: the
+// committee's own breaks and nothing else. Wrapping here never hyphenates.
 pub fn (p Uax14Breaks) opportunities(ctx &shape.Context, cps []rune, mandatory_first bool) []BreakOpportunity {
 	return break_opportunities(ctx, cps, mandatory_first)
 }
@@ -214,6 +216,10 @@ pub struct HyphenBreaks {
 	patterns []string
 }
 
+// opportunities answers the break positions with hyphenation points merged
+// in: UAX #14 first, then Liang points inside words (empty patterns take
+// the generated US-English table). A hyphen break carries no hyphen glyph;
+// the caller appends one when it draws the split.
 pub fn (p HyphenBreaks) opportunities(ctx &shape.Context, cps []rune, mandatory_first bool) []BreakOpportunity {
 	mut ops := break_opportunities(ctx, cps, mandatory_first)
 	pats := if p.patterns.len > 0 { p.patterns } else { hyphen_patterns() }

@@ -103,6 +103,8 @@ pub fn shaper_for_content(cps []rune) ?ScriptShaper {
 	return none
 }
 
+// claims reports whether this shaper handles any character of the run: a
+// Khmer block codepoint claims it for the Khmer shaper.
 pub fn (s KhmerShaper) claims(cps []rune) bool {
 	for cp in cps {
 		if cp >= rune(0x1780) && cp <= rune(0x17FF) {
@@ -250,6 +252,8 @@ pub fn (s KhmerShaper) split_run(cps []rune) ([]rune, []int) {
 // run split: Myanmar has no split vowels, so split_run is the identity.
 pub struct MyanmarShaper {}
 
+// claims reports whether this shaper handles any character of the run: a
+// Myanmar block codepoint claims it for the Myanmar shaper.
 pub fn (s MyanmarShaper) claims(cps []rune) bool {
 	for cp in cps {
 		if cp >= rune(0x1000) && cp <= rune(0x109F) {
@@ -366,6 +370,8 @@ pub fn (s MyanmarShaper) split_run(cps []rune) ([]rune, []int) {
 // dispatch here.
 pub struct IndicShaper {}
 
+// claims reports whether this shaper handles any character of the run: a
+// Devanagari or Bengali block codepoint claims it for the Indic shaper.
 pub fn (s IndicShaper) claims(cps []rune) bool {
 	for cp in cps {
 		if (cp >= rune(0x0900) && cp <= rune(0x097F))

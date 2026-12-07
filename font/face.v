@@ -185,6 +185,9 @@ pub fn new_face(data []u8) !&Face {
 	return face
 }
 
+// read_head fills the metrics the head table owns: units per em and the
+// global ink box. A missing table or a bad magic keeps the defaults; the
+// line-height fallback is decided where the metrics are read.
 pub fn (mut f Face) read_head() {
 	rec := f.sfnt.record(tag_head) or { return }
 	if !f.sfnt.has_magic_at(rec.offset + 12, 0x5F0F3CF5) {
@@ -198,6 +201,9 @@ pub fn (mut f Face) read_head() {
 	f.y_max = f64(r.i16_at(rec.offset + 42))
 }
 
+// read_hhea_maxp fills the horizontal metrics header: ascender, descender,
+// line gap and the glyph count maxp reports. Either table missing leaves
+// the matching field at its zero value, which the fallback below repairs.
 pub fn (mut f Face) read_hhea_maxp() {
 	if rec := f.sfnt.record(tag_hhea) {
 		r := new_reader(f.sfnt.data)
@@ -325,6 +331,9 @@ pub fn (mut f Face) read_vorg() {
 	}
 }
 
+// read_os2 fills the typographic extras: weight, width, the typo and win
+// metrics, cap/x heights on OS/2 version 2 and up. A missing table leaves
+// has_typo false, which is what prefers hhea in vmetrics.
 pub fn (mut f Face) read_os2() {
 	rec := f.sfnt.record(tag_os2) or { return }
 	r := new_reader(f.sfnt.data)
@@ -344,6 +353,9 @@ pub fn (mut f Face) read_os2() {
 	}
 }
 
+// read_post fills the underline placement, italic angle and the monospace
+// flag. A missing table keeps zeros, which rasterize as no slant and no
+// underline rather than as a guess.
 pub fn (mut f Face) read_post() {
 	rec := f.sfnt.record(tag_post) or { return }
 	r := new_reader(f.sfnt.data)

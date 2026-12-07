@@ -559,6 +559,7 @@ pub fn boundary_type(types []ucd.BidiClass, levels []u8, para_level u8, at_index
 	return level_direction(imax_u8(seq_level, other))
 }
 
+// imax_u8 is the larger of two levels. V has no u8 max in this version.
 pub fn imax_u8(a u8, b u8) u8 {
 	return if a > b { a } else { b }
 }

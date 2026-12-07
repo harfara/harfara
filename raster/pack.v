@@ -14,6 +14,9 @@ pub mut:
 	width int
 }
 
+// PackAtlas is the caller's shelf: the atlas size it chose and the node
+// list the packer maintains. The engine never sees it; the caller fills
+// its own texture from the placements the packer answers.
 pub struct PackAtlas {
 pub mut:
 	width  int
