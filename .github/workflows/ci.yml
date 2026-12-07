@@ -290,3 +290,32 @@ jobs:
         with:
           name: rival-bench-output
           path: rival-bench.txt
+
+  api-docs:
+    name: generated API docs are fresh (ubuntu 24.04)
+    # Warns, never fails: generated docs lagging the comments is untidy, not
+    # broken, and failing the suite on prose would train everyone to ignore
+    # the gate. A warning names the fix: run the script, commit the result.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install V
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/vsrc"
+          git clone --depth 1 https://github.com/vlang/v "$src"
+          make -C "$src" -j2
+          echo "$src" >> "$GITHUB_PATH"
+
+      - name: Regenerate and warn on drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh tools/gen_docs.sh
+          if ! git diff --quiet -- docs/api; then
+            echo "::warning::docs/api is stale - run tools/gen_docs.sh and commit the result"
+            git status --short -- docs/api
+          fi

@@ -1244,6 +1244,9 @@ pub mut:
 	lookups []u16
 }
 
+// parse_features reads the FeatureList: every tag the font declares, with
+// the lookups each one names. An empty or unreadable list is no features
+// rather than an error, which is what a font with no GSUB answers.
 pub fn parse_features(r &Reader, off int) []Feature {
 	mut out := []Feature{}
 	if !r.has(off, 2) {

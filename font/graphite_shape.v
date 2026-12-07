@@ -39,10 +39,14 @@ pub mut:
 	attached_to int = -1
 }
 
+// attr answers a slot attribute by its Silf-assigned code, or zero for a
+// slot that never set it. Zero is the unset answer, not a measured value.
 pub fn (s &GraphiteSlot) attr(code int) int {
 	return s.attrs[code] or { 0 }
 }
 
+// user_attr answers a user-defined attribute by index, through the same
+// unset-is-zero rule as attr.
 pub fn (s &GraphiteSlot) user_attr(index int) int {
 	return s.attrs[slat_user_defn * 256 + index] or { 0 }
 }

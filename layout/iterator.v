@@ -12,6 +12,9 @@ pub enum QuadOrigin {
 	bottom_left
 }
 
+// GlyphQuad is one drawable glyph as a textured quad: its advance box and
+// its cluster, with uv filled in for one atlas size and origin. The line
+// owns positions; the caller owns the texture and the draw call.
 pub struct GlyphQuad {
 pub:
 	// cluster is the input character index shape.Glyph carries.

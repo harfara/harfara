@@ -749,6 +749,10 @@ pub fn parse_anchor_at(r &Reader, base int, offset int) Anchor {
 	return parse_anchor(r, base + offset)
 }
 
+// parse_anchor reads one Anchor table: the x/y point of formats 1 through
+// 3, ignoring the contour point and device tables that ride along. Anything
+// else is no anchor rather than a point, which is how a missing anchor is
+// told apart from an anchor at the origin.
 pub fn parse_anchor(r &Reader, at int) Anchor {
 	format := r.u16_at(at)
 	if format < 1 || format > 3 {

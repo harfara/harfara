@@ -35,16 +35,23 @@ fn u32_be(data []u8, off int) u32 {
 	return (u32(u16_be(data, off)) << 16) | u32(u16_be(data, off + 2))
 }
 
+// Reader is a bounds-checked big-endian view over a byte slice. Reads are
+// positional rather than cursor-based, and going past the end yields zero
+// rather than panicking; use has() when a zero and an absent byte must be
+// told apart.
 pub struct Reader {
 	data []u8
 }
 
+// new_reader wraps data without copying it. The reader borrows throughout,
+// so the slice must outlive every read.
 pub fn new_reader(data []u8) Reader {
 	return Reader{
 		data: data
 	}
 }
 
+// len answers how many bytes the view holds.
 pub fn (r &Reader) len() int {
 	return r.data.len
 }
@@ -54,19 +61,23 @@ pub fn (r &Reader) has(off int, n int) bool {
 	return off >= 0 && n >= 0 && off + n <= r.data.len
 }
 
+// u8_at reads one byte, or zero past the end.
 pub fn (r &Reader) u8_at(off int) u8 {
 	return if r.has(off, 1) { r.data[off] } else { 0 }
 }
 
+// u16_at reads one big-endian word, or zero past the end.
 pub fn (r &Reader) u16_at(off int) u16 {
 	return u16_be(r.data, off)
 }
 
+// i16_at reads one big-endian signed word, or zero past the end.
 pub fn (r &Reader) i16_at(off int) i16 {
 	v := int(r.u16_at(off))
 	return i16(if v >= 0x8000 { v - 0x10000 } else { v })
 }
 
+// u32_at reads one big-endian double word, or zero past the end.
 pub fn (r &Reader) u32_at(off int) u32 {
 	return u32_be(r.data, off)
 }
@@ -88,11 +99,13 @@ pub fn (r &Reader) u24_at(off int) u32 {
 	return (u32(r.u8_at(off)) << 16) | (u32(r.u8_at(off + 1)) << 8) | u32(r.u8_at(off + 2))
 }
 
+// i32_at reads one big-endian signed double word, or zero past the end.
 pub fn (r &Reader) i32_at(off int) i32 {
 	v := i64(r.u32_at(off))
 	return i32(if v >= 0x80000000 { v - 0x100000000 } else { v })
 }
 
+// u64_at reads one big-endian quad word, or zero past the end.
 pub fn (r &Reader) u64_at(off int) u64 {
 	return (u64(r.u32_at(off)) << 32) | u64(r.u32_at(off + 4))
 }
