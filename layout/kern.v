@@ -22,7 +22,7 @@ pub fn substitute_in_fonts(glyphs []shape.Glyph, em_px f64, script string, lang 
 	// run at the call site, so this pass skips kerning entirely in vertical
 	// mode rather than folding a number the swap is about to discard.
 	if !vertical {
-		apply_gpos_in_fonts(mut out, em_px, script, lang, features, rtl)
+		apply_gpos_in_fonts(mut out, em_px, script, lang, features, rtl, false)
 	}
 	return out
 }
@@ -62,8 +62,8 @@ fn substitute_gsub_in_fonts(glyphs []shape.Glyph, em_px f64, script string, lang
 // F1 profiler. It reads the substituted run, so it stays after the GSUB
 // half exactly as before.
 fn apply_gpos_in_fonts(mut glyphs []shape.Glyph, em_px f64, script string, lang string, features []string,
-	rtl bool) {
-	kern_pairs(mut glyphs, em_px, script, lang, rtl)
+	rtl bool, use_legacy_kern bool) {
+	kern_pairs_legacy(mut glyphs, em_px, script, lang, rtl, use_legacy_kern)
 	single_positions(mut glyphs, em_px, script, lang, features, false)
 	apply_cursive_in_fonts(mut glyphs, em_px, script, lang)
 }
@@ -253,7 +253,17 @@ fn kern_chain_for(mut memo []KernChainMemo, f &shape.Font, gpos &font.Gpos, gids
 // The kern folds into the advance of the visually first glyph of the pair — the first
 // logical glyph going left to right, the second going right to left — which is where
 // HarfBuzz reports it: AV tightens A's advance, and e-f in an RTL run tightens f's.
+//
+// The legacy `kern` table is not read here: this keeps the default
+// (GPOS-only) answer for every caller written before KernOptions.
 pub fn kern_pairs(mut glyphs []shape.Glyph, em_px f64, script string, lang string, rtl bool) {
+	kern_pairs_legacy(mut glyphs, em_px, script, lang, rtl, false)
+}
+
+// kern_pairs_legacy is kern_pairs with the caller's legacy choice threaded
+// through, so the layout pass can opt into the `kern` table per line without
+// changing what kern_pairs answers.
+fn kern_pairs_legacy(mut glyphs []shape.Glyph, em_px f64, script string, lang string, rtl bool, use_legacy_kern bool) {
 	if glyphs.len < 2 {
 		return
 	}
@@ -284,21 +294,36 @@ pub fn kern_pairs(mut glyphs []shape.Glyph, em_px f64, script string, lang strin
 		if fa != fb {
 			continue
 		}
-		gpos := fa.face.gpos or { continue }
-		lk := gpos_pair_lookups_for(mut pair_memo, fa, script, lang)
 		mut x := 0
 		mut y := 0
 		mut found := false
-		if k := gpos.kern_offset_in(gids[i], gids[i + 1], lk.kern) {
-			x += k.x
-			y += k.y
-			found = true
+		if gpos := fa.face.gpos {
+			lk := gpos_pair_lookups_for(mut pair_memo, fa, script, lang)
+			if k := gpos.kern_offset_in(gids[i], gids[i + 1], lk.kern) {
+				x += k.x
+				y += k.y
+				found = true
+			}
+			chain := kern_chain_for(mut chain_memo, fa, gpos, gids, script, lang)
+			if i < chain.len && chain[i].found {
+				x += chain[i].x
+				y += chain[i].y
+				found = true
+			}
 		}
-		chain := kern_chain_for(mut chain_memo, fa, gpos, gids, script, lang)
-		if i < chain.len && chain[i].found {
-			x += chain[i].x
-			y += chain[i].y
-			found = true
+		// A font with no GPOS kerns nothing above, so every pair reaches
+		// here; a font with GPOS reaches here only for the pairs its rules
+		// do not name. Either way the legacy table fills exactly the gaps
+		// GPOS leaves, never a second vote on a pair GPOS already kerned.
+		// GPOS-first is the specified rule; what is measured is the other
+		// half, that HarfBuzz applies the legacy value where GPOS is
+		// pair-silent (Arial AV/To: advances equal hmtx plus the kern
+		// value), which is what this fallback reproduces.
+		if !found && use_legacy_kern {
+			if k := fa.legacy_kern_offset(gids[i], gids[i + 1]) {
+				x += k
+				found = true
+			}
 		}
 		if !found {
 			continue

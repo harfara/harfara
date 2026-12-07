@@ -24,6 +24,12 @@ pub mut:
 	// them. Together they say where a mark goes on the letter it belongs to.
 	gpos ?&Gpos
 	gdef ?&Gdef
+	// kern is the font's legacy kerning table, when it carries a usable
+	// one: horizontal format-0 pairs (see new_kern for what usable means).
+	// It is read but not applied unless the caller asks: by default the
+	// engine kerns from GPOS alone, which is where every font worth
+	// using puts it.
+	kern ?&KernTable
 	// glyphs is retained for source compatibility but is no longer populated:
 	// read_hmtx writes advances and lsbs directly, which is where every metric
 	// accessor reads. Use those two arrays instead.
@@ -168,6 +174,10 @@ pub fn new_face(data []u8) !&Face {
 	face.gdef = new_gdef(sfnt.table_data(tag_gdef))
 	face.gsub = new_gsub(sfnt.table_data(tag_gsub), face.gdef)
 	face.gpos = new_gpos(sfnt.table_data(tag_gpos))
+	// The legacy kern table is optional the same way: a font without one
+	// loads exactly as before, and new_kern answers none for an absent,
+	// corrupt or unusable table rather than failing the face.
+	face.kern = new_kern(sfnt.table_data(tag_kern))
 	// The mark filtering sets live in GDEF but gate GPOS lookups, so the
 	// face carries them across: a gated mark lookup in a font with no sets
 	// matches nothing, which the gate reads as absent membership.

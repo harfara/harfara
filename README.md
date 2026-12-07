@@ -138,6 +138,9 @@ so there are no runtime tables to load and no network access is needed to build.
 - GSUB single, multiple, alternate, ligature and contextual substitutions.
 - GPOS mark-to-base, mark-to-ligature and mark-to-mark attachment.
 - GPOS pair adjustment (kerning), in both the per-pair and the per-class forms.
+- Legacy `kern` pair adjustment (format 0, Microsoft variant), opt-in behind
+  `LayoutOptions.legacy_kern.use_legacy_kern` — only for pairs GPOS leaves alone, and off
+  by default, so a font with only a `kern` table draws unkerned unless asked.
 - GPOS single positioning, in both the per-glyph and the shared-value-plus-exceptions forms.
 - GPOS chaining-context positioning (lookup type 8, formats 1, 2 and 3).
 - Right-to-left lines, mixed-direction paragraphs, and bidi mirroring.
@@ -559,6 +562,25 @@ if font.kerns('arab', '') {
 }
 ```
 
+The legacy `kern` table is read but not applied unless asked: only format 0
+(ordered pairs, Microsoft variant) is read — vertical subtables, the
+class-based format 2 and Apple's override bit are skipped — because those
+are the pairs old fonts actually kern with. `font.has_legacy_kern()` reports
+whether the font carries a usable one (no corpus font does), and
+`LayoutOptions.legacy_kern.use_legacy_kern` applies it: only for pairs no
+GPOS rule covers, never a second vote on a pair GPOS already kerned, and for
+every pair of a font with no GPOS at all.
+
+```v
+if font.has_legacy_kern() {
+	// the font carries a legacy table (none in the corpus does)
+}
+
+mut opts := layout.LayoutOptions{}
+opts.legacy_kern.use_legacy_kern = true
+line := layout.layout_paragraph_with(ctx, text.runes(), .ltr, fs, 32.0, &opts)
+```
+
 Ask about the glyphs the pipeline produced rather than the letters in the text. Two letters that join
 are shaped into a different glyph, and a lam-alef is one glyph that no pair rule can name.
 
@@ -790,9 +812,10 @@ font/gsub.v       OpenType substitution engine; single, ligature and contextual
 font/gpos.v       OpenType positioning engine with GDEF; pair, single, mark,
                   cursive and contextual lookups live in gpos_pair.v,
                   gpos_single.v, gpos_mark.v, gpos_cursive.v, gpos_context.v
+font/kern.v       legacy `kern` table: format-0 ordered pairs, Microsoft variant
 font/stbtt.c.v    the stb_truetype rasteriser, vendored and public domain
 layout/layout.v   the pipeline
-layout/kern.v     pair kern, vertical kern, single positioning
+layout/kern.v     pair kern, vertical kern, single positioning, legacy kern fallback
 layout/marks.v    mark placement: anchors plus chaining singles
 layout/place.v    spacing, placing, measuring
 layout/profiler.v opt-in per-stage shaping profiler

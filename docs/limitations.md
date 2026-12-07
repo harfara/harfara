@@ -27,7 +27,6 @@ carrier or oracle, *removed* will not land.
 
 Named here so that a caller is not surprised by them.
 
-- **Legacy `kern` by default.** Kerning is read from GPOS, which is where every font worth using puts it. A font that has only a `kern` table is drawn unkerned, and no corpus font carries one. There is no opt-in on this tree.
 - **HarfBuzz bindings, or a port of anything.** Every part is written from the specifications ([GOAL.md](../GOAL.md#explicitly-not-goals)).
 - **Full font authoring.** HarfAra reads, subsets and reports on fonts; beyond the narrow source builders, `otLib`-side tooling stays out ([GOAL.md](../GOAL.md#explicitly-not-goals)).
 - **GPU atlases and hidden caches.** `Font.rasterize` is pure in (font, gid, size, subpixel offset); the caller rasterizes into its own buffer and keeps its own cache. `shape.Cache` is that memo with the only honest key already in it, and the engine never sees it.
