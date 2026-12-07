@@ -1,32 +1,44 @@
 # HarfAra
 
-**HarfAra (حرف‌آرا)** is a Persian compound meaning *one who adorns and arranges letters*.
+HarfAra (*one who adorns letters*) is a complete font and text package in V — load, shape, lay out, rasterize, inspect and subset — where each job is a separate part with its own API and its own conformance baseline: it replaces FreeType, HarfBuzz, Pango, fontconfig, fontstash and stb_truetype per part, on Windows, Linux and macOS, with answers as good and throughput measured better — or the claim is not made.
 
-- **harf (حرف):** Letter or character.
-- **ārā (آرا):** An element meaning adorning, embellishing, or arranging, derived from **ārāstan (آراستن)**, the Persian verb meaning *to adorn, decorate, or put in order*.
+## Project Status
 
-Pronounced *harf-ārā* (/hæɾf.ɒːˈɾɒː/).
+v0.2.0 ([v.mod](v.mod)), checkpoint 2026-11-30 ([ROADMAP.md](ROADMAP.md)): every schedulable item has landed, and the tree passes the full `_test.v` suite with the master-built compiler, `v fmt -l`, the import ratchet, three-platform CI and difftest 0 new / 0 stale. No alpha/beta tag is declared — stability *is* that gate, green on every push. HarfAra was named **vtext** until 2026-11-23; the v0.1.0 release predates the rename and keeps the old names.
 
-The name reflects the art of giving letters their proper form, position, and visual expression. In typography, beautiful text is not simply written; it is shaped, arranged, and brought to life.
+## Why HarfAra?
 
-A complete font and text package in V: load, shape, lay out, rasterize,
-inspect and subset — one library where each job is a separate part with its
-own API and its own conformance baseline. It replaces FreeType, HarfBuzz,
-Pango, fontconfig, fontstash and stb_truetype per part, on Windows, Linux
-and macOS, with answers as good and throughput measured better — or the
-claim is not made.
+- One library, separate parts: a caller uses one part or all of them, and nothing is pulled in by accident. Dependencies run one way (`layout` → `shape` → `font` → `ucd`); no part imports a tool.
+- Replacement is claimed per part, against the incumbent for that part, and measured the way this repository measures everything: shaping against HarfBuzz, line breaking against the Unicode committee's own test, rasterization against FreeType and Pillow. A part with no baseline makes no claim, and every remaining difference is recorded with its reason.
+- Correctness is a floor, not a review: 19,346/19,346 line breaks ([test](linebreak_conformance_test.v)), 1944/1944 + 512/512 word/sentence breaks ([test](wordbreak_test.v)), and a 151-entry differential baseline gated in both directions ([baseline](tools/difftest/baseline.tsv), [floors](ROADMAP.md#conformance-floors)).
+- Throughput is a table, not an adjective: the canonical A/B record lives in [PERF.md](PERF.md#current-numbers), re-measured per release and gated in CI.
 
-A caller uses one part or all of them; nothing is pulled in by accident. Each
-part is measured against the incumbent for that part: shaping against
-HarfBuzz, line breaking against the Unicode committee's own test,
-rasterization against FreeType and Pillow. A part with no baseline is a part
-with no claim, and every remaining difference is recorded with its reason.
-See `GOAL.md` for the one paragraph that decides scope arguments, and
-`ROADMAP.md` for where each part stands.
+## What It Replaces
 
-> HarfAra was named **vtext** until 2026-11-23. The module is lowercase
-> `harfara`; the v0.1.0 release predates the rename and keeps the old names.
-> See `API.md` for the full V reference.
+| Part | Replaces | Docs |
+| --- | --- | --- |
+| `harfara.ucd` | — (shared data) | [API.md](API.md) (generated tables), [floors](ROADMAP.md#conformance-floors) |
+| `harfara.font` | FreeType's loading side, fontTools' reading side | [API.md](API.md) (data layer), [GOAL.md](GOAL.md) |
+| `harfara.brotli` | brotli's decoder and encoder | [API.md](API.md) (WOFF2) |
+| `harfara.shape` | HarfBuzz core | [USAGE.md](USAGE.md#v-in-five-minutes), [API.md](API.md) |
+| `harfara.layout` | Pango's layout math | [USAGE.md](USAGE.md#parts), [API.md](API.md) |
+| `harfara.raster` | FreeType's rendering side | [API.md](API.md) (box-and-fill contract) |
+| `harfara.inspect` | fontTools' reading side | [API.md](API.md) (inspection API) |
+| `harfara.subset` | fontTools' subsetter | [API.md](API.md) (subset) |
+| `harfara.sources` | UFO/designspace source files | [API.md](API.md) (sources) |
+| `harfara.glyphs` | Glyphs.app v3 source files | [API.md](API.md) (Glyphs) |
+| `harfara.validate` | fontbakery (narrow subset) | [API.md](API.md) (validation) |
+| generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash + stb_truetype | [API.md](API.md) (generics) |
+| providers | fontconfig / Core Text / DirectWrite | [API.md](API.md) (providers, optional) |
+
+## Quick Start
+
+V is built from source, the way [CI](.github/workflows/ci.yml) installs it (shallow `vlang/v` clone plus `make` / `makev.bat`). Point `VMODULES` at the checkout's parent, then import:
+
+```sh
+$env:VMODULES='C:\Users\MR\Projects'   # PowerShell
+export VMODULES=$HOME/Projects          # sh
+```
 
 ```v
 import harfara.layout
@@ -36,38 +48,51 @@ fn main() {
 	ctx := shape.new_context()
 	fs := shape.new_font_set()
 	fs.add(shape.load_font_file('testdata/fonts/Amiri-Regular.ttf') or { panic(err) })
-
-	line := layout.layout_paragraph(ctx, 'بِه'.runes(), .rtl, fs, 32.0)
-	font := fs.pick(`ب`) or { panic('no font') }
-	for g in line.glyphs {
-		bitmap := font.rasterize(g.gid, 32.0, 0, 0)
-		println('${g.gid} at ${g.x},${g.y} ${bitmap.width}x${bitmap.height}')
-	}
-	println('width: ${line.width}')
+	line := layout.layout_paragraph(ctx, 'Hello سلام'.runes(), .auto, fs, 32.0)
+	println('width: ${line.width} glyphs: ${line.glyphs.len}')
 }
 ```
 
-## What it replaces
+`em_px` is the size of an em square in pixels, so 32.0 gives roughly a 32-pixel line. [USAGE.md](USAGE.md#v-in-five-minutes) is the five-minute path with wrapping, measuring, breaking and options; [API.md](API.md) is the full reference.
 
-| Part | Replaces | Status |
-| --- | --- | --- |
-| `harfara.ucd` | — (shared data) | Generated UCD tables, decoded once into `Properties`; case mapping included |
-| `harfara.font` | FreeType's loading side, fontTools' reading side | sfnt/TTC containers, WOFF1 read and WOFF2 read/write, cmap, metrics, variation-store reading, text round-trip (14.1), internal autohinter and opt-in bytecode VM, extended COLR v1 paints + clip boxes, Graphite reader |
-| `harfara.brotli` | brotli's decoder and encoder | Pure-V vendored subset: the decoder (with streaming callback) and a quality-5 LZ77 driver from upstream `encoder.v`/`lz.v`; no C code or native brotli |
-| `harfara.shape` | HarfBuzz core | Normalization, bidi, joining, GSUB/GPOS application, case mapping |
-| `harfara.layout` | Pango's layout math | Line breaking, wrapping, measuring, vertical lines and columns |
-| `harfara.raster` | FreeType's rendering side | Hinted box-and-fill, color, synth/LCD, stroker behind the same contract |
-| `harfara.inspect` | fontTools' reading side | Reports on tables, features, scripts, coverage, variable axes and instances |
-| `harfara.subset` | fontTools' subsetter | Glyf/CFF/CFF2 closure and rebuild; CID subset/merge, COLR v0 layer closure with record pruning, CPAL kept intact; directory-level `merge_fonts` (14.6c) |
-| `harfara.sources` | UFO/designspace source files | UFO v3 + designspace v5 read/write through a canonical XML writer (14.9) |
-| `harfara.glyphs` | Glyphs.app v3 source files | Leaf: v3 text read/write with canonical output, pinned to glyphsLib fixtures; unsupported structures refuse |
-| `harfara.validate` | fontbakery (narrow subset) | 11 stable-code structural checks with pass/warn/fail over every committed font (14.10) |
-| generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash + stb_truetype | Atlas packing, coverage quantize/gamma/blur, visual-order quads, search order — caller-owned atlas, no FONS types |
-| providers | fontconfig / Core Text / DirectWrite | All three landed; none elsewhere |
+## Limitations and Design Decisions
 
-Dependencies run one way — `layout` → `shape` → `font` → `ucd` — with `raster`,
-`brotli`, `sources`, `glyphs` and `validate` leaves that import no harfara module; no part
-imports a tool, and no tool is imported.
+What this engine will not do, and what it cannot do yet, lives in one place: [docs/limitations.md](docs/limitations.md) — every item with its reason, the workaround where one exists, and the slice or decision that owns it. The short version:
+
+- **Triggered, not missing.** AAT `morx`, full Graphite shaping, a full TrueType bytecode interpreter and WASM land when a font or a measured need arrives; until then they stay out, with the blocker stated.
+- **Partial by measurement.** Graphite substitution (the narrow pass), the bytecode VM's y axis, IFT patches, multi-axis CFF2 instancing and a few others work where pinned and refuse elsewhere — read as bounded, not as broken.
+- **Refused by design.** No HarfBuzz bindings or ports, no GPU atlases or hidden caches (the caller owns both), no boxes, cascade or painting (the engine ends at a positioned glyph), no legacy `kern` table (kern-only fonts draw unkerned), no C ABI to link against.
+- **Narrow by choice.** The source builders emit static single-master fonts; validation answers structural QA, not fontbakery parity.
+
+## Performance
+
+Throughput is a table, not an adjective. The canonical A/B record is [PERF.md](PERF.md#current-numbers): the same workload timed on HarfAra and on the stack it replaces, on the same box, in one table (currently the 2026-11-23 CI re-measure, `-prod -cc gcc`). Two rows tell the shape of it: rasterizing Amiri 'A' at 32 px runs +18.10x (sustained miss vs Pillow) and +1807.62x through the caller-owned cache, while shaping a 1024-character Arabic paragraph reads −5.93x vs HarfBuzz — the two sides do different work (HarfAra lays out, measures and wraps where HarfBuzz only shapes; see the [method](PERF.md#method)), so throughput is the comparison and correctness is proven per part. CI gates every ratio at 3x headroom, and getting faster never fails.
+
+## Ecosystem and Bindings
+
+- `examples/` — a dozen corpus-only programs (`hello`, `bidi`, `fallback`, `kerning`, the gallery glyph editor, …); rendered PNGs are gitignored and `tools/viewpng.v` opens them. The gallery editor is the only interactive surface in the tree: a program importing both `gg` and `harfara` does not build (two `STB_TRUETYPE_IMPLEMENTATION`s in one C unit), so the viewer stays a separate program that knows nothing about text.
+- `providers/` — fontconfig on Linux, Core Text on macOS, DirectWrite on Windows: per-OS font lookup, optional, never linked by default.
+- No prebuilt binaries and no C bindings ship: the C face was deliberately removed (see ["C ABI: removed"](ROADMAP.md#limits-and-blockers-precisely)), and a C caller writes thin `@[export]` wrappers over the V API instead.
+- A standalone `harfara-examples` repo is planned but does not exist yet; until it does, `examples/` here is canonical.
+
+## Contributing
+
+One reviewed commit per slice is the process ([ROADMAP.md](ROADMAP.md#process)): with V built from master, `v fmt -w` on every touched file, full diff read, targeted tests plus the full suite with explicit `VJOBS` and a private `TMPDIR`, difftest at 0 new / 0 stale. Every gate below runs on all three CI runners:
+
+```sh
+v run tools/fmt_check.v           # formatting
+v run tools/run_tests.v          # every _test.v file
+v run tools/run_tests.v gpos     # one area, matched as a substring
+python3 tools/difftest/compare.py  # shaping vs HarfBuzz/fontTools/Pillow/Pango
+```
+
+`run_tests.v` builds one file at a time with a `TMPDIR` of its own; heavy runs set `VJOBS` explicitly and never overlap. Tests read fonts from `$HARFARA_TEST_FONTS`, then the committed corpus under `testdata/fonts`, then `C:\Windows\Fonts` last and only on Windows — a font no directory carries is a skip that says which font and where it looked, never a silent pass. `v run tools/run.v <tool> -- <args>` builds one program and runs it; `tools/fetch_ucd.v` fetches the UCD sources the generated tables come from (a normal build never fetches).
+
+Good first issues, when present, live under the [`good-first-issue`](https://github.com/harfara/harfara/issues?q=is%3Aopen+label%3Agood-first-issue) label — a reproducible failing case with its reason beats a bare feature request.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The UCD files under `ucd/` are Unicode, Inc.'s, redistributed unchanged under UNICODE LICENSE V3 (text in `ucd/LICENSE-UNICODE.txt`); the generated `ucd/ucd_*.v` tables are derived from them and stay out of the MIT grant, with the notice traveling alongside the sources. Generated tables are not edited by hand.
 
 ## What it does
 
@@ -86,6 +111,7 @@ The pipeline is the one UAX #9 and the OpenType specification describe, in order
 
 Character data is generated from the UCD into `ucd/ucd_*.v` (module `harfara.ucd`),
 so there are no runtime tables to load and no network access is needed to build.
+
 
 ## Supported
 
@@ -161,83 +187,6 @@ because a request about nothing is not a character.
 **A variation sequence is not a character**, which is the one rule everything else follows from. The
 base on its own still draws as text; only the pair draws as emoji.
 
-## Not yet
-
-Each item names the slice that owns it in `ROADMAP.md`.
-
-- Cursive attachment: read from real fonts, not applied — the one corpus rule
-  that reaches its own glyphs is vestigial (four one-sided anchors, no adjacent
-  exit-plus-entry pair), and it rewires the day a shaped line grows a pair.
-- Everything else this section used to list is landed: the Indic machine with
-  Devanagari and Bengali, Khmer/Myanmar shaping, hinting and color, synthetic
-  styles and LCD, stroking, MATH wiring, variable instancing, Core Text and
-  DirectWrite providers, CFF subsetting, word/sentence breaks with log attrs,
-  wrap modes/ellipsize/tabs, the Phase 9 scripts, the CFF2 reader, raster
-  backend, instancing and subset rebuild, and Tibetan stacking. What remains
-  besides cursive is the triggered set in `ROADMAP.md` (AAT `morx`, Graphite,
-  the full TrueType bytecode interpreter), which lands when a
-  font needs it.
-
-## Refused by design
-
-Named here so that a caller is not surprised by them.
-
-- **The legacy `kern` table.** Kerning is read from GPOS only, which is where every font worth using
-  puts it. A font that has only a `kern` table is drawn unkerned.
-- **AAT `morx`.** No corpus font carries it; the day one does, it gets a slice.
-- **HarfBuzz bindings, or a port of anything.** Every part is written from the specifications.
-- **Full font authoring.** HarfAra reads, subsets and reports on fonts.
-  `tools/buildfont.v` builds a static single-master sfnt from UFO/designspace
-  + FEA sources, and the in-memory writers emit scratch tables; interpolation,
-  composites, hinting and fontmake/AFDKO-class authoring are out of scope.
-- **GPU atlases and hidden caches.** `Font.rasterize` is pure in (font, gid,
-  size, subpixel offset); the caller rasterizes into its own buffer and keeps
-  its own cache. `shape.Cache` is that memo with the only honest key already in
-  it, and the engine never sees it.
-- **Boxes, the cascade, painting.** The engine ends at a positioned glyph with a
-  coverage bitmap; what stacks the lines owns the rest.
-
-Line breaking is measured against the Unicode committee's own test for this version, not described.
-It passes **19,346 of 19,346 cases (100%)**, and `linebreak_conformance_test.v` asserts that as a
-floor on every run, so the number cannot be quietly lowered.
-
-## Test fonts
-
-The suite reads the fonts in `testdata/fonts/`, so it does not depend on what is installed.
-All are under the SIL Open Font License except Latin Modern Math, which ships under the GUST
-Font License (an LPPL instance); the licence text sits beside each font.
-
-| Font | Why it is here |
-| --- | --- |
-| `Amiri-Regular.ttf` | A naskh face with a real cursive attachment, plus the joining, mark and kern reference. |
-| `Amiri-Regular.woff` | The same face as WOFF1: the WOFF1 container pin. |
-| `Amiri-Regular.woff2` | The same face as WOFF2: the brotli inflate + transform-rebuild pin. |
-| `NotoSansNKo-Regular.woff2` | A small WOFF2 with hint programs in the transform: the instructions-path pin. |
-| `FiraCode-Variable.ttf` | Programming ligatures and a variable weight axis: the `calt`/`liga` pin. |
-| `NotoNaskhArabic-Regular.ttf` | Joins with substitutions alone, so it has **no** cursive rule. It is the negative control: a reader that accepted every type 3 subtable would fail here. |
-| `NotoNaskhArabic-Variable.ttf` | A variable naskh face: the fvar axes and named-instances pin. |
-| `NotoNastaliqUrdu-Regular.ttf` | Nastaliq, whose positioning reaches its rule through an extension. |
-| `JetBrainsMono-Variable.ttf` | A second code face: `=>` folds under `latn` `calt` beside FiraCode. |
-| `CascadiaCode-Variable.ttf` | A third code face that also covers Arabic and Hebrew: the multilingual-mono pin. |
-| `NotoSansHebrew-Variable.ttf` | Hebrew with niqqud: bidi plus mark attachment outside the Arabic script. |
-| `NotoSansSC-Variable.ttf` | Simplified Chinese: CJK coverage, shaping smoke, and pinned ID/CJ/NS/OP/CL breaks (9.1). |
-| `JetBrainsMonoNerdFont-Regular.ttf` | The same code face patched with PUA icons: terminal/geek glyphs beside text. |
-| `STIXTwoMath-Regular.ttf` | A math face: MATH constants, variants and assemblies beside HarfBuzz. |
-| `NotoSansBengali-Variable.ttf` | Bengali: the Indic generality proof beside HarfBuzz (9.3). |
-| `NotoSansThai-Variable.ttf` | Thai: SE Asian engine pins beside HarfBuzz (9.2). |
-| `NotoSansLao-Variable.ttf` | Lao: same engine, anchored marks (9.2). |
-| `NotoSansKhmer-Variable.ttf` | Khmer: coeng fusions, pref reorder, pres-group, abvm stack (9.2). |
-| `NotoSansMyanmar-Variable.ttf` | Myanmar: kinzi, blws stacks, caller-asked blwf (9.2). |
-| `NotoSansSyriac-Variable.ttf` | Syriac: long-tail shaping smoke (9.4). |
-| `NotoSansThaana-Variable.ttf` | Thaana: fili attach beside HarfBuzz (9.4). |
-| `NotoSansNKo-Regular.ttf` | NKo: joining beside HarfBuzz, space-pad tag fold (9.4). |
-| `NotoSansGeorgian-Variable.ttf` | Georgian: hello-word pin beside HarfBuzz (9.4). |
-| `NotoSansArmenian-Variable.ttf` | Armenian: same pin (9.4). |
-| `NotoSansEthiopic-Variable.ttf` | Ethiopic: same pin (9.4). |
-| `DoulosSIL-Regular.ttf` | Survey face: carries neither `morx` nor Graphite. |
-| `AwamiNastaliq-Regular.ttf` | Graphite trigger face (`Silf`/`Glat`/`Gloc`); shaped here through OpenType. |
-| `SourceSans3-Regular.otf` | CFF outlines through the same reader and rasterizer pins. |
-| `LatinModernMath-Regular.otf` | A second math face (CFF outlines, GUST licence): same pins, different tables. |
 
 ## Differential testing
 
@@ -252,6 +201,10 @@ width and a full-line Cairo render against a HarfAra-composed image, pixel by pi
 it runs where libpango exists and elsewhere skips aloud, in which case its
 baseline entries are reported as unverifiable rather than stale.
 
+Line breaking is measured against the Unicode committee's own test for this version, not described.
+It passes **19,346 of 19,346 cases (100%)**, and `linebreak_conformance_test.v` asserts that as a
+floor on every run, so the number cannot be quietly lowered.
+
 ## Using it
 
 ### Laying out a line
@@ -259,8 +212,8 @@ baseline entries are reported as unverifiable rather than stale.
 ```v
 ctx := shape.new_context()
 fs := shape.new_font_set()
-fs.add(shape.load_font_file('tahoma.ttf') or { panic(err) })
-fs.add(shape.load_font_file('segoeui.ttf') or { panic(err) })
+fs.add(shape.load_font_file('testdata/fonts/Amiri-Regular.ttf') or { panic(err) })
+fs.add(shape.load_font_file('testdata/fonts/NotoNaskhArabic-Regular.ttf') or { panic(err) })
 
 // The third argument is the paragraph direction; .auto reads it from the text.
 line := layout.layout_paragraph(ctx, text.runes(), .auto, fs, 32.0)
@@ -366,9 +319,11 @@ asked for. Anything else is a presentation choice and stays with the caller.
 Single positioning (GPOS type 1) folds the kerning feature's per-glyph
 adjustments into advances and placements after substitution; mark features
 stay with the anchor pass, which owns marks, so a mark is never shifted
-twice. Cursive attachment is read and not applied: no available font both
-carries a rule and shapes letters the way it describes, and HarfBuzz agrees
-with the unwired answer on the one font that reaches its own rule.
+twice. Cursive attachment is applied in the GPOS pass: each base glyph's entry
+anchor lands on the previous glyph's exit anchor (see `font/cursive.v`, wired in
+`layout/kern.v`). The corpus rules are vestigial — Amiri's one-sided anchors move
+nothing, and Noto Naskh has no rule at all — so no corpus line changes; the pins
+come from a fontTools-built fixture (`cursive_test.v`).
 
 The joining features are `isol`, `init`, `medi` and `fina`, and each is applied to the letters in its own
 shape — the ones that join forward, the ones that join both ways, and so on. That masking is not an
@@ -677,54 +632,45 @@ the glyph count either way.
 These are what `tools/fontdump`, `tools/fontcheck` and `tools/shapetrace` are written against, and they
 are public because a library that cannot be inspected from outside cannot be diagnosed from outside.
 
-## Building and testing
 
-The build needs V. The scripts are V programs rather than PowerShell ones: the same language means
-one set of quoting rules, one idea of a path separator and one idea of an exit code, and a bug in
-the runner is then not a bug in anything it was checking.
+## Test fonts
 
-```sh
-v run tools/env.v              # prints the build environment and checks the compiler is there
-v run tools/run_tests.v        # runs every _test.v file
-v run tools/run_tests.v gpos   # one area, matched as a substring of the file name
-v run tools/fmt_check.v        # formatting
-```
+The suite reads the fonts in `testdata/fonts/`, so it does not depend on what is installed.
+All are under the SIL Open Font License except Latin Modern Math, which ships under the GUST
+Font License (an LPPL instance); the licence text sits beside each font.
 
-`run_tests.v` builds one file at a time and gives the compiler a `TMPDIR` of its own: the
-compiler's own temporary build directory is shared with every other V build on the machine, so
-parallel builds collide in it. Heavy runs set `VJOBS` explicitly (4 here) and never overlap.
+| Font | Why it is here |
+| --- | --- |
+| `Amiri-Regular.ttf` | A naskh face with a real cursive attachment, plus the joining, mark and kern reference. |
+| `Amiri-Regular.woff` | The same face as WOFF1: the WOFF1 container pin. |
+| `Amiri-Regular.woff2` | The same face as WOFF2: the brotli inflate + transform-rebuild pin. |
+| `NotoSansNKo-Regular.woff2` | A small WOFF2 with hint programs in the transform: the instructions-path pin. |
+| `FiraCode-Variable.ttf` | Programming ligatures and a variable weight axis: the `calt`/`liga` pin. |
+| `NotoNaskhArabic-Regular.ttf` | Joins with substitutions alone, so it has **no** cursive rule. It is the negative control: a reader that accepted every type 3 subtable would fail here. |
+| `NotoNaskhArabic-Variable.ttf` | A variable naskh face: the fvar axes and named-instances pin. |
+| `NotoNastaliqUrdu-Regular.ttf` | Nastaliq, whose positioning reaches its rule through an extension. |
+| `JetBrainsMono-Variable.ttf` | A second code face: `=>` folds under `latn` `calt` beside FiraCode. |
+| `CascadiaCode-Variable.ttf` | A third code face that also covers Arabic and Hebrew: the multilingual-mono pin. |
+| `NotoSansHebrew-Variable.ttf` | Hebrew with niqqud: bidi plus mark attachment outside the Arabic script. |
+| `NotoSansSC-Variable.ttf` | Simplified Chinese: CJK coverage, shaping smoke, and pinned ID/CJ/NS/OP/CL breaks (9.1). |
+| `JetBrainsMonoNerdFont-Regular.ttf` | The same code face patched with PUA icons: terminal/geek glyphs beside text. |
+| `STIXTwoMath-Regular.ttf` | A math face: MATH constants, variants and assemblies beside HarfBuzz. |
+| `NotoSansBengali-Variable.ttf` | Bengali: the Indic generality proof beside HarfBuzz (9.3). |
+| `NotoSansThai-Variable.ttf` | Thai: SE Asian engine pins beside HarfBuzz (9.2). |
+| `NotoSansLao-Variable.ttf` | Lao: same engine, anchored marks (9.2). |
+| `NotoSansKhmer-Variable.ttf` | Khmer: coeng fusions, pref reorder, pres-group, abvm stack (9.2). |
+| `NotoSansMyanmar-Variable.ttf` | Myanmar: kinzi, blws stacks, caller-asked blwf (9.2). |
+| `NotoSansSyriac-Variable.ttf` | Syriac: long-tail shaping smoke (9.4). |
+| `NotoSansThaana-Variable.ttf` | Thaana: fili attach beside HarfBuzz (9.4). |
+| `NotoSansNKo-Regular.ttf` | NKo: joining beside HarfBuzz, space-pad tag fold (9.4). |
+| `NotoSansGeorgian-Variable.ttf` | Georgian: hello-word pin beside HarfBuzz (9.4). |
+| `NotoSansArmenian-Variable.ttf` | Armenian: same pin (9.4). |
+| `NotoSansEthiopic-Variable.ttf` | Ethiopic: same pin (9.4). |
+| `DoulosSIL-Regular.ttf` | Survey face: carries neither `morx` nor Graphite. |
+| `AwamiNastaliq-Regular.ttf` | Graphite trigger face (`Silf`/`Glat`/`Gloc`); shaped here through OpenType. |
+| `SourceSans3-Regular.otf` | CFF outlines through the same reader and rasterizer pins. |
+| `LatinModernMath-Regular.otf` | A second math face (CFF outlines, GUST licence): same pins, different tables. |
 
-The tests read fonts in this order: `$HARFARA_TEST_FONTS`, then the committed corpus under
-`testdata/fonts`, then `C:\Windows\Fonts` last and only on Windows. The examples resolve
-theirs the same way through `examples/corpus`: `$HARFARA_EXAMPLE_FONTS`, then the corpus,
-then the platform directory. On Linux and macOS the corpus is what answers. A font no
-directory carries is a skip that says which font and where it looked, never a silent pass.
-
-```sh
-v run tools/run.v tools/fontdump.v -- testdata/fonts/Amiri-Regular.ttf
-```
-
-`run.v` builds one program and runs it. Everything after a bare `--` goes to the program.
-
-```sh
-v run tools/fetch_ucd.v         # the UCD source files; the generated tables are
-                                # committed, so a normal build never fetches
-```
-
-### Looking at the output in a window
-
-`tools/viewpng.v` opens any of the pictures a tool or an example wrote, with the mouse wheel
-scaling about the cursor and the left drag panning:
-
-```sh
-v run tools/viewpng.v examples/mark_stack/mark_stack.png
-```
-
-There is no window *inside* an example, and that is a toolchain limit rather than a choice. A
-program importing both `gg` and `harfara` does not build: each includes `stb_truetype.h` with
-`STB_TRUETYPE_IMPLEMENTATION` into V's single generated C translation unit, and C forbids two
-definitions of one identifier in one unit regardless of linkage. The viewer is therefore a
-separate program that knows nothing about text.
 
 ## Notes on the code
 
@@ -776,6 +722,7 @@ discards every rule shaped like this one, and most rules under kern are shaped l
 rule's components, and that bound (`Lookup.longest_ligature`, computed when the lookup is parsed) is
 what keeps laying out a paragraph linear rather than quadratic.
 
+
 ## Working with this compiler
 
 Three things this codebase ran into, written down because each one costs an hour to find again and none
@@ -789,6 +736,7 @@ gives "non-name `none` on left side of `:=`" rather than anything mentioning the
 
 **A slice assigned into a struct inside a loop needs `clone()`.** The array is still live at the end of
 the iteration, so the struct gets a copy.
+
 
 ## Layout
 
@@ -877,19 +825,3 @@ files that are redistributed here. See `LICENSE` for which licence covers what.
 
 `providers/` holds the per-OS font lookup (fontconfig on Linux); nothing links
 it by default.
-
-## Licence
-
-Two licences, because the tree holds two kinds of thing.
-
-The source is MIT. The Unicode Character Database files under `ucd/` are Unicode, Inc.'s and are
-redistributed unchanged under UNICODE LICENSE V3, whose text is in `ucd/LICENSE-UNICODE.txt`. That licence
-grants redistribution only on the condition that the notice travels with the files, which is why the licence
-is committed rather than downloaded: `tools/fetch_ucd.v` does not fetch it.
-
-The generated tables in `ucd/ucd_*.v` are derived from those files and are covered by the MIT licence above. A
-derivative of the data would have to carry the data's terms for the same reason, so those tables are kept
-out of the MIT grant rather than quietly inside it; the notice travels with the sources they came from, in
-the same directory tree and in the same commit.
-
-`ucd/ucd_*.v` are generated character data and are not edited by hand.
