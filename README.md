@@ -70,10 +70,9 @@ Throughput is a table, not an adjective. The canonical A/B record is [PERF.md](P
 
 ## Ecosystem and Bindings
 
-- `examples/` — a dozen corpus-only programs (`hello`, `bidi`, `fallback`, `kerning`, the gallery glyph editor, …); rendered PNGs are gitignored and `tools/viewpng.v` opens them. The gallery editor is the only interactive surface in the tree: a program importing both `gg` and `harfara` does not build (two `STB_TRUETYPE_IMPLEMENTATION`s in one C unit), so the viewer stays a separate program that knows nothing about text.
+- `examples/` — ten corpus-only programs (`hello`, `bidi`, `fallback`, `kerning`, …); rendered PNGs are gitignored and `tools/viewpng.v` opens them. The interactive gallery — including the headless glyph editor — lives in its own repo ([harfara/examples](https://github.com/harfara/examples)), with its corpus helper, README and runnable tests.
 - `providers/` — fontconfig on Linux, Core Text on macOS, DirectWrite on Windows: per-OS font lookup, optional, never linked by default.
 - No prebuilt binaries and no C bindings ship: the C face was deliberately removed (see ["C ABI: removed"](ROADMAP.md#limits-and-blockers-precisely)), and a C caller writes thin `@[export]` wrappers over the V API instead.
-- A standalone `harfara-examples` repo is planned but does not exist yet; until it does, `examples/` here is canonical.
 
 ## Contributing
 

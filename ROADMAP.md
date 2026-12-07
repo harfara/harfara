@@ -37,7 +37,7 @@ neuters the mechanism and watches the test fail, and one reviewed commit.
 | COLR v1: solids, gradients, VarColor, transforms, clip boxes, CPAL | `color_paint_test`, `color_clip_test`, nanoemoji pins |
 | Internal autohinter + opt-in 26.6 bytecode VM | `autohint_test`, `bytecode_test`, hintref |
 | UFO v3 + designspace v5, Glyphs v3 source I/O, source→font CLI | `sources_test`, `glyphs_test`, `authoring_test` |
-| Validation (11 stable-code checks), gallery glyph editor | `validate_test`, `glyph_editor_test` |
+| Validation (11 stable-code checks) | `validate_test` (the gallery editor test moved with the gallery to harfara/examples) |
 | Cursive attachment wired, Graphite reader + narrow pass | `cursive_test`, `graphite_test` |
 | Caller-owned cache/atlas generics, modularity ratchet, profiler + perf fixes | Phase 10–12 suites |
 | Provider lookup, inspection API, 12 corpus-only examples | `match_test`, `inspect_test`, `examples/` |
@@ -110,7 +110,7 @@ fontmake/AFDKO.
   `@[export]` wrappers over the V API.
 - Writer order is base-up: round-trip → builder → feature compiler → variable.
   A writer that cannot round-trip is a fixture-matches-reader failure.
-- The gallery glyph editor is the only interactive surface; text editors stay
+- The gallery glyph editor, now in harfara/examples, is the only interactive surface; text editors stay
   out. The library ends at a positioned glyph with a coverage bitmap.
 - Hinting is an internal autohinter with an opt-in bytecode VM, not a
   ttfautohint interface; the 13.3 hintref leg is the reference.
