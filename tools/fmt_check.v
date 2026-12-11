@@ -130,7 +130,7 @@ fn compiler() string {
 // collect lists the V files to check.
 //
 // The walk is recursive, because a gate that reads only the top directory is a gate over half the
-// repository: tools/ and examples/ hold thirty-two files between them, and an unformatted one of them
+// repository: tools/ keeps its CLIs and generators in subdirectories, and an unformatted one of them
 // would pass this gate silently. It prints its own count, so a walk that stopped early shows up in the
 // total rather than only in the absence of complaints.
 //
