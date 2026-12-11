@@ -70,5 +70,6 @@ and each pass knows exactly one thing:
 `ROADMAP.md` tracks where each part stands; `API.md` is the full reference.
 The module layout on disk mirrors the diagram above (`font/`, `shape/`,
 `layout/`, `raster/`, `subset/`, `ucd/`, `easy/`); `tools/` holds the CLIs
-and generators, `examples/` the corpus-only programs, `testdata/fonts` the
-committed OFL corpus every claim is measured against.
+and generators, `testdata/fonts` the
+committed OFL corpus every claim is measured against. The runnable programs
+that demonstrate the library live in [harfara/examples](https://github.com/harfara/examples).

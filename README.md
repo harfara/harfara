@@ -70,7 +70,7 @@ Throughput is a table, not an adjective. The canonical A/B record is [PERF.md](P
 
 ## Ecosystem and Bindings
 
-- `examples/` — ten corpus-only programs (`hello`, `bidi`, `fallback`, `kerning`, …); rendered PNGs are gitignored and `tools/viewpng.v` opens them. The interactive gallery — including the headless glyph editor — lives in its own repo ([harfara/examples](https://github.com/harfara/examples)), with its corpus helper, README and runnable tests.
+- `examples/` is retired: every runnable program — the dozen corpus-only programs (`hello`, `bidi`, `fallback`, `kerning`, …) and the interactive gallery with the headless glyph editor — lives in its own repo ([harfara/examples](https://github.com/harfara/examples)), with the corpus helper, READMEs and runnable tests. Rendered PNGs are gitignored output and `tools/viewpng.v` opens them.
 - `providers/` — fontconfig on Linux, Core Text on macOS, DirectWrite on Windows: per-OS font lookup, optional, never linked by default.
 - No prebuilt binaries and no C bindings ship: the C face was deliberately removed (see ["C ABI: removed"](ROADMAP.md#limits-and-blockers-precisely)), and a C caller writes thin `@[export]` wrappers over the V API instead.
 
@@ -245,7 +245,7 @@ fs.pick_in(ctx, rune(0x0628))  // -> arabic_font
 fs.pick_in(ctx, rune(0x41))    // -> latin_font
 ```
 
-Measured on the corpus pair: `examples/fallback` lays three lines through a flat
+Measured on the corpus pair: the `fallback` example (now in harfara/examples) lays three lines through a flat
 (FiraCode, Amiri) chain and prints the counts per line — 53/0/0, then 29/7/0 with the 7
 changing at the script boundary rather than at a word boundary, then 31/0/3 for the three
 Hebrew letters neither font covers.
@@ -842,7 +842,7 @@ and verifies the whole-file checksum before writing. Variable/interpolated
 fonts, composites, extra layers, hinting and `OS/2`/`post`/`GDEF` are out of
 scope; unsupported source constructs refuse with reasons.
 
-The tools are in `tools/`, the examples in `examples/`, and `ucd/` holds the Unicode Character Database
+The tools are in `tools/`, the runnable examples live in [harfara/examples](https://github.com/harfara/examples), and `ucd/` holds the Unicode Character Database
 files that are redistributed here. See `LICENSE` for which licence covers what.
 
 `providers/` holds the per-OS font lookup (fontconfig on Linux); nothing links
