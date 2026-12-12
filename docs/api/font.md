@@ -5993,7 +5993,7 @@ glyph_outline reads one glyph's outline: its points, curve flags, contour ends a
 fn (f &Face) glyf_box(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
 ```
 
-glyf_box answers gid's ink box without rendering, through the TrueType outline and the flattener. Coverageless, like box_only.
+glyf_box answers gid's ink box without rendering: the outline header's box, scaled, in the same left/top convention box_only uses. Coverageless, like box_only.
 
 [[Return to contents]](#Contents)
 
@@ -6002,7 +6002,7 @@ glyf_box answers gid's ink box without rendering, through the TrueType outline a
 fn (f &Face) cff1_box(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
 ```
 
-cff1_box answers gid's ink box without rendering, through the CFF interpreter and the flattener. Coverageless, like box_only.
+cff1_box answers gid's ink box without rendering: the charstring points' box, scaled, in the same left/top convention box_only uses. Coverageless, like box_only.
 
 [[Return to contents]](#Contents)
 
@@ -6011,7 +6011,7 @@ cff1_box answers gid's ink box without rendering, through the CFF interpreter an
 fn (f &Face) glyf_bitmap(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
 ```
 
-glyf_bitmap renders gid's TrueType outline at em_px and the caller's shift: the box from glyf_box with coverage from the same polygons, so measuring and drawing agree.
+glyf_bitmap renders gid's TrueType outline at em_px and the caller's shift: the header box from glyf_box with coverage from the flattened polygons, so measuring and drawing agree. A glyph with header ink but no drawable contours answers the box with zero coverage.
 
 [[Return to contents]](#Contents)
 
@@ -6020,7 +6020,7 @@ glyf_bitmap renders gid's TrueType outline at em_px and the caller's shift: the 
 fn (f &Face) cff1_bitmap(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
 ```
 
-cff1_bitmap renders gid's CFF outline at em_px and the caller's shift: the box from cff1_box with coverage from the same polygons, so measuring and drawing agree.
+cff1_bitmap renders gid's CFF outline at em_px and the caller's shift: the charstring box from cff1_box with coverage from the flattened polygons, so measuring and drawing agree. A glyph with measured ink but no drawable contours answers the box with zero coverage.
 
 [[Return to contents]](#Contents)
 
@@ -8775,4 +8775,4 @@ Both offsets are from the start of the subtable rather than from the record, whi
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 12 Dec 2026 21:46:41
+#### Powered by vdoc. Generated on: 13 Dec 2026 01:57:26

@@ -98,7 +98,7 @@ fn test_hint_dal_hinted_ink_pin() {
 	assert ink.left == -2, 'hinted dal ink left ${ink.left}'
 	assert ink.top == 13, 'hinted dal ink top ${ink.top}'
 	assert ink.coverage.len == 154, 'hinted dal coverage ${ink.coverage.len} bytes'
-	assert ink.coverage_sum() == 12071, 'hinted dal sum ${ink.coverage_sum()}'
+	assert ink.coverage_sum() == 12458, 'hinted dal sum ${ink.coverage_sum()}'
 	// Within five percent of FreeType's autohinted 12447.
 	assert ink.coverage_sum() >= 11825 && ink.coverage_sum() <= 13069
 	// The core goes solid the way a stem snap should: the darkest pixel is

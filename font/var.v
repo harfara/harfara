@@ -1366,7 +1366,7 @@ fn var_flatten_contour(xs []int, ys []int, on_curve []bool, s int, e int, tol f6
 	}
 	mut out := []VarPoint{cap: m * 2}
 	out << VarPoint{ x: ex[start], y: ey[start] }
-	cur_pt := VarPoint{ x: ex[start], y: ey[start] }
+	mut cur_pt := VarPoint{ x: ex[start], y: ey[start] }
 	mut cur := start
 	for _ in 0 .. m + 2 {
 		nxt := (cur + 1) % m
@@ -1377,12 +1377,14 @@ fn var_flatten_contour(xs []int, ys []int, on_curve []bool, s int, e int, tol f6
 			next_pt := VarPoint{ x: ex[nxt], y: ey[nxt] }
 			out << next_pt
 			cur = nxt
+			cur_pt = next_pt
 		} else {
 			nxt2 := (cur + 2) % m
 			ctrl_pt := VarPoint{ x: ex[nxt], y: ey[nxt] }
 			end_pt := VarPoint{ x: ex[nxt2], y: ey[nxt2] }
 			var_flatten_quad(cur_pt, ctrl_pt, end_pt, tol, 0, mut out)
 			cur = nxt2
+			cur_pt = end_pt
 			if cur == start {
 				break
 			}

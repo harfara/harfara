@@ -38,7 +38,7 @@ const nm_reuse_cpal_hex = '00000002000100020000000e000000ff00ff0000ffff'
 
 const nm_overlap_writer_colr_hex = '000100000000000000000000000000000022000000320000005400000000000000000000000100020000000a010200000000000000020000000c000000120a00000c00030a00000b00040200014000020000400001000000010002000200000c010000ff3803e80320'
 
-const nm_one_pixels8_hex = 'ff000029ff0000ccff0000ccff0000ccff0000ccff0000ccff000052ff000033ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff000033ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff000033ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff00000aff000033ff000033ff000033ff000033ff000033ff000014'
+const nm_one_pixels8_hex = 'ff000030ff0000bfff0000bfff0000bfff0000bfff0000bfff000060ff000040ff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff000040ff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff000040ff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff000010ff000040ff000040ff000040ff000040ff000040ff000020'
 
 const nm_translate_refusal = 'COLR v1: paint format 14 is not supported, want 1, 2, 10 or 11'
 
@@ -180,7 +180,7 @@ fn test_nm_one_render_matches_nanoemoji_reference() {
 	m8 := nm_metrics(small)
 	assert [m8.w, m8.h, m8.left, m8.top] == [7, 5, 0, 5], 'one.ttf 8px box moved'
 	assert nm_hex(small.pixels) == nm_one_pixels8_hex, 'one.ttf 8px RGBA moved from the HarfAra pin'
-	assert [m8.alpha_sum, m8.opaque, m8.checksum] == [5712, 15, 14637], 'one.ttf 8px metrics moved'
+	assert [m8.alpha_sum, m8.opaque, m8.checksum] == [5868, 15, 14793], 'one.ttf 8px metrics moved'
 	// resvg (from nanoemoji's COLR-to-SVG) reported bbox (8,16,64,56),
 	// alpha_sum 571200, 2240 opaque pixels and checksum 1142400 at 80px.
 	// HarfAra's left is distance left of the pen, so -left == bbox.x.
@@ -230,7 +230,7 @@ fn test_nm_overlap_render_matches_nanoemoji_reference() {
 	assert f.face.render_color(2, 8.0, 0, 0, 0, fg).pixels == small.pixels, 'render_color did not take the v1 path'
 	m8 := nm_metrics(small)
 	assert [m8.w, m8.h, m8.left, m8.top] == [8, 9, 0, 7], 'overlap.ttf 8px box moved'
-	assert [m8.alpha_sum, m8.checksum] == [11097, 24867], 'overlap.ttf 8px metrics moved'
+	assert [m8.alpha_sum, m8.checksum] == [11146, 24916], 'overlap.ttf 8px metrics moved'
 	// resvg reported bbox (0,0,80,80), alpha_sum 1109760, 4352 opaque
 	// pixels and checksum 2219520 at 80px.
 	big := f.face.render_colr_v1(2, 80.0, 0, 0, 0, fg) or { panic('overlap.ttf 80px render refused: ${err}') }

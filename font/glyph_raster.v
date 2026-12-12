@@ -1,5 +1,6 @@
 module font
 
+import math
 import harfara.raster
 
 // Default raster backend: glyf and CFF1 outlines, flattened and filled
@@ -7,22 +8,37 @@ import harfara.raster
 // path render_into, rasterize_glyph and box_only take for them now. CFF2
 // and instanced outlines keep their own backends.
 //
-// The box is the floor/ceil of the flattened polygons and the fill is the
-// same 4x4-supersampled even-odd rule the CFF2 backend uses, shared through
-// cff2_box_of, cff2_flatten_edges, cff2_fill_bitmap and cff2_fill_into, so
-// measuring and drawing agree the way the box-agreement sweep asserts.
+// The box is the floor/ceil of the font's own measurements and the fill is
+// the same 4x4-supersampled nonzero-winding rule the CFF2 backend uses, with
+// the same touch rule for subpixel slivers, shared through scaled_box,
+// cff2_flatten_edges and cff2_fill_into, so measuring and drawing agree the
+// way the box-agreement sweep asserts.
 // Charstring space is design units in both CFF revisions (the standard
 // 0.001 FontMatrix on a 1000-upm face), so the scale is em_px over the
 // face's units exactly the way the CFF2 backend scales.
 
 // glyf_outline_polys flattens gid's TrueType outline into pixel-space
 // polygons: y down, pen at the origin, the caller's quarter-pixel shift
-// applied. Off-curves subdivide at one design unit, the order the reader's
-// own integer rounding uses, the way the instanced path flattens. Contours
-// resolve through glyph_outline, so composites arrive already flattened
-// with their transforms applied. Empty when the glyph has no ink.
+// applied. The outline converts through quad_to_cubic first, so TrueType
+// curves flatten through the same cubic the CFF backend uses; a glyph and
+// its converted twin walk the same subdivision. Contours resolve through
+// glyph_outline, so composites arrive already flattened with their
+// transforms applied. Empty when the glyph has no ink. Outlines the
+// converter refuses fall back to the direct quad flattener rather than
+// refusing a drawable glyph.
 fn (f &Face) glyf_outline_polys(gid u16, scale f64, fx f64, fy f64) ![][]Cff2Point {
 	o := f.glyph_outline(gid) or { return err }
+	ops := quad_to_cubic(&o) or {
+		return f.glyf_quad_polys(&o, scale, fx, fy)
+	}
+	return cff_outline_polys_from_ops(ops, scale, fx, fy)
+}
+
+// glyf_quad_polys flattens the hard way: the direct quad walk the backend
+// used before conversion went through quad_to_cubic. Only outlines
+// quad_to_cubic refuses ever reach here, so this path never sets a pin;
+// it exists so a drawable glyph stays drawable.
+fn (f &Face) glyf_quad_polys(o &GlyfOutline, scale f64, fx f64, fy f64) [][]Cff2Point {
 	mut polys := [][]Cff2Point{cap: o.end_pts.len}
 	mut s := 0
 	for _, e in o.end_pts {
@@ -43,20 +59,21 @@ fn (f &Face) glyf_outline_polys(gid u16, scale f64, fx f64, fy f64) ![][]Cff2Poi
 	return polys
 }
 
-// cff1_outline_polys interprets gid's CFF charstring and answers its
-// contours in pixel space, the same shape as the CFF2 backend's outline
-// walk: scaled by em_px over the face's units, y flipped to point down,
-// shifted by the caller's quarter-pixel bins. Curves flatten through the
-// shared cubic; lines pass through. Every contour the interpreter closes
-// is one polygon.
-fn cff1_outline_polys(c &Cff, gid int, scale f64, fx f64, fy f64) ![][]Cff2Point {
-	o := c.outline(gid) or { return err }
+// cff_outline_polys_from_ops interprets already-built charstring ops and
+// answers their contours in pixel space: scaled by em_px over the face's
+// units, y flipped to point down, shifted by the caller's quarter-pixel
+// bins. Curves flatten through the shared cubic; lines pass through. Every
+// contour the interpreter closes is one polygon. Both the CFF interpreter's
+// output and converted TrueType outlines (via quad_to_cubic, which rounds
+// the same way the charstring writer does) flow through here, so a glyph
+// and its converted twin flatten identically.
+fn cff_outline_polys_from_ops(ops []CffOp, scale f64, fx f64, fy f64) [][]Cff2Point {
 	mut polys := [][]Cff2Point{}
 	mut cur := []Cff2Point{}
 	shift := fn (x f64, y f64, s f64, ox f64, oy f64) Cff2Point {
 		return Cff2Point{x * s + ox, -y * s + oy}
 	}
-	for op in o.ops {
+	for op in ops {
 		match op.kind {
 			.move_to {
 				if cur.len > 0 {
@@ -94,60 +111,196 @@ fn cff1_outline_polys(c &Cff, gid int, scale f64, fx f64, fy f64) ![][]Cff2Point
 	return polys
 }
 
-// glyf_box answers gid's ink box without rendering, through the TrueType
-// outline and the flattener. Coverageless, like box_only.
+// cff1_outline_polys interprets gid's CFF charstring and answers its
+// contours in pixel space through the shared op walk.
+fn cff1_outline_polys(c &Cff, gid int, scale f64, fx f64, fy f64) ![][]Cff2Point {
+	o := c.outline(gid) or { return err }
+	return cff_outline_polys_from_ops(o.ops, scale, fx, fy)
+}
+
+// scaled_box answers the ink box for design-space bounds x0/y0/x1/y1: scaled
+// with the caller's shift, y flipped to point down, floor/ceil in the same
+// left/top convention box_only uses. The bounds come from the font's own
+// measurements (the glyf header, the charstring points) rather than from the
+// flattened polygons, the way the reference rasterizer sizes its bitmaps,
+// so a loose header still measures what the reference measures.
+fn scaled_box(x0 f64, y0 f64, x1 f64, y1 f64, scale f64, fx f64, fy f64) raster.GlyphBitmap {
+	ix0 := int(math.floor(x0 * scale + fx))
+	ix1 := int(math.ceil(x1 * scale + fx))
+	iy0 := int(math.floor(-y1 * scale + fy))
+	iy1 := int(math.ceil(-y0 * scale + fy))
+	w := ix1 - ix0
+	h := iy1 - iy0
+	if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
+		return raster.GlyphBitmap{}
+	}
+	return raster.GlyphBitmap{
+		width:  w
+		height: h
+		left:   -ix0
+		top:    -iy0
+	}
+}
+
+// glyf_header_box answers the box the reference rasterizer reports for a
+// TrueType glyph: the floor/ceil of the outline header's ink box, never of
+// the flattened curves. The header covers composites whole, and an empty
+// loca range, missing tables or a range running outside glyf is an empty
+// box rather than a corrupt read.
+fn (f &Face) glyf_header_box(gid int, scale f64, fx f64, fy f64) raster.GlyphBitmap {
+	if !f.sfnt.has(tag_glyf) || !f.sfnt.has(tag_loca) {
+		return raster.GlyphBitmap{}
+	}
+	glyf := f.sfnt.table_data(tag_glyf)
+	loca := f.sfnt.table_data(tag_loca)
+	start, stop := glyf_loca_range(loca, f.loca_is_long(), gid, f.num_glyphs) or {
+		return raster.GlyphBitmap{}
+	}
+	if start == stop || start < 0 || stop > glyf.len || start + 10 > glyf.len {
+		return raster.GlyphBitmap{}
+	}
+	r := new_reader(glyf)
+	x0 := f64(r.i16_at(start + 2))
+	y0 := f64(r.i16_at(start + 4))
+	x1 := f64(r.i16_at(start + 6))
+	y1 := f64(r.i16_at(start + 8))
+	return scaled_box(x0, y0, x1, y1, scale, fx, fy)
+}
+
+// cff1_charstring_box answers the box the reference rasterizer reports for
+// a CFF glyph: the floor/ceil of the charstring points, endpoints and curve
+// controls alike, each truncated toward zero the way the reference truncates
+// its running position. Controls can reach past the curve they shape, so
+// these bounds are looser than the flattened polygons; measuring what the
+// reference measures is what keeps the box and the pinned sizes agreeing.
+fn cff1_charstring_box(c &Cff, gid int, scale f64, fx f64, fy f64) raster.GlyphBitmap {
+	o := c.outline(gid) or { return raster.GlyphBitmap{} }
+	mut started := false
+	mut xmin, xmax, ymin, ymax := 0, 0, 0, 0
+	for op in o.ops {
+		mut k := 0
+		for k + 1 < op.pts.len {
+			x := int(op.pts[k])
+			y := int(op.pts[k + 1])
+			if !started {
+				xmin, xmax, ymin, ymax = x, x, y, y
+				started = true
+			} else {
+				if x < xmin {
+					xmin = x
+				}
+				if x > xmax {
+					xmax = x
+				}
+				if y < ymin {
+					ymin = y
+				}
+				if y > ymax {
+					ymax = y
+				}
+			}
+			k += 2
+		}
+	}
+	if !started {
+		return raster.GlyphBitmap{}
+	}
+	return scaled_box(f64(xmin), f64(ymin), f64(xmax), f64(ymax), scale, fx, fy)
+}
+
+// glyf_box answers gid's ink box without rendering: the outline header's
+// box, scaled, in the same left/top convention box_only uses. Coverageless,
+// like box_only.
 pub fn (f &Face) glyf_box(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap {
 	if em_px <= 0 || f.units_per_em_f <= 0 {
 		return raster.GlyphBitmap{}
 	}
-	scale := em_px / f.units_per_em_f
-	polys := f.glyf_outline_polys(gid, scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
-		return raster.GlyphBitmap{}
-	}
-	return cff2_box_of(polys)
+	return f.glyf_header_box(int(gid), em_px / f.units_per_em_f, f64(sub_x) * 0.25,
+		f64(sub_y) * 0.25)
 }
 
-// cff1_box answers gid's ink box without rendering, through the CFF
-// interpreter and the flattener. Coverageless, like box_only.
+// cff1_box answers gid's ink box without rendering: the charstring points'
+// box, scaled, in the same left/top convention box_only uses. Coverageless,
+// like box_only.
 pub fn (f &Face) cff1_box(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap {
 	c := f.cff or { return raster.GlyphBitmap{} }
 	if em_px <= 0 || f.units_per_em_f <= 0 {
 		return raster.GlyphBitmap{}
 	}
-	scale := em_px / f.units_per_em_f
-	polys := cff1_outline_polys(c, int(gid), scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
-		return raster.GlyphBitmap{}
+	return cff1_charstring_box(c, int(gid), em_px / f.units_per_em_f, f64(sub_x) * 0.25,
+		f64(sub_y) * 0.25)
+}
+
+// fill_box fills the caller's zeroed w*h buffer from the flat edge array at
+// the shifted origin: buffer pixel (dx, dy) covers the square at
+// (ix0+dx, iy0+dy). The box comes from the font's own measurements, which
+// can be looser than the flattened polygons; the fill only inks the
+// polygons, so the padding stays zero the way the reference leaves it.
+fn fill_box(box raster.GlyphBitmap, edges []Cff2Edge, mut cov []u8) {
+	if box.is_empty() || cov.len < box.width * box.height {
+		return
 	}
-	return cff2_box_of(polys)
+	unsafe {
+		cff2_fill_into(edges, -box.left, -box.top, cov.data, box.width, box.height)
+	}
 }
 
 // glyf_bitmap renders gid's TrueType outline at em_px and the caller's
-// shift: the box from glyf_box with coverage from the same polygons, so
-// measuring and drawing agree.
+// shift: the header box from glyf_box with coverage from the flattened
+// polygons, so measuring and drawing agree. A glyph with header ink but no
+// drawable contours answers the box with zero coverage.
 pub fn (f &Face) glyf_bitmap(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap {
-	if em_px <= 0 || f.units_per_em_f <= 0 {
+	box := f.glyf_box(gid, em_px, sub_x, sub_y)
+	if box.is_empty() {
 		return raster.GlyphBitmap{}
 	}
-	scale := em_px / f.units_per_em_f
-	polys := f.glyf_outline_polys(gid, scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
-		return raster.GlyphBitmap{}
+	mut cov := []u8{len: box.width * box.height}
+	if em_px > 0 && f.units_per_em_f > 0 {
+		scale := em_px / f.units_per_em_f
+		polys := f.glyf_outline_polys(gid, scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
+			[][]Cff2Point{}
+		}
+		if polys.len > 0 {
+			fill_box(box, cff2_flatten_edges(polys), mut cov)
+		}
 	}
-	return cff2_fill_bitmap(cff2_box_of(polys), cff2_flatten_edges(polys))
+	return raster.GlyphBitmap{
+		coverage: cov
+		width:    box.width
+		height:   box.height
+		left:     box.left
+		top:      box.top
+	}
 }
 
 // cff1_bitmap renders gid's CFF outline at em_px and the caller's shift:
-// the box from cff1_box with coverage from the same polygons, so measuring
-// and drawing agree.
+// the charstring box from cff1_box with coverage from the flattened
+// polygons, so measuring and drawing agree. A glyph with measured ink but
+// no drawable contours answers the box with zero coverage.
 pub fn (f &Face) cff1_bitmap(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap {
-	c := f.cff or { return raster.GlyphBitmap{} }
-	if em_px <= 0 || f.units_per_em_f <= 0 {
+	box := f.cff1_box(gid, em_px, sub_x, sub_y)
+	if box.is_empty() {
 		return raster.GlyphBitmap{}
 	}
-	scale := em_px / f.units_per_em_f
-	polys := cff1_outline_polys(c, int(gid), scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
-		return raster.GlyphBitmap{}
+	mut cov := []u8{len: box.width * box.height}
+	if c := f.cff {
+		if em_px > 0 && f.units_per_em_f > 0 {
+			scale := em_px / f.units_per_em_f
+			polys := cff1_outline_polys(c, int(gid), scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
+				[][]Cff2Point{}
+			}
+			if polys.len > 0 {
+				fill_box(box, cff2_flatten_edges(polys), mut cov)
+			}
+		}
 	}
-	return cff2_fill_bitmap(cff2_box_of(polys), cff2_flatten_edges(polys))
+	return raster.GlyphBitmap{
+		coverage: cov
+		width:    box.width
+		height:   box.height
+		left:     box.left
+		top:      box.top
+	}
 }
 
 // glyf_render_into fills the caller's w*h buffer with gid's TrueType
@@ -160,10 +313,18 @@ pub fn (f &Face) glyf_render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out 
 	}
 	scale := em_px / f.units_per_em_f
 	polys := f.glyf_outline_polys(gid, scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
+		[][]Cff2Point{}
+	}
+	box := f.glyf_header_box(int(gid), scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25)
+	if box.is_empty() {
 		return
 	}
-	box := cff2_box_of(polys)
-	if box.is_empty() {
+	if polys.len == 0 {
+		unsafe {
+			for i in 0 .. w * h {
+				out[i] = 0
+			}
+		}
 		return
 	}
 	cff2_fill_into(cff2_flatten_edges(polys), -box.left, -box.top, out, w, h)
@@ -180,10 +341,18 @@ pub fn (f &Face) cff1_render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out 
 	}
 	scale := em_px / f.units_per_em_f
 	polys := cff1_outline_polys(c, int(gid), scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25) or {
+		[][]Cff2Point{}
+	}
+	box := cff1_charstring_box(c, int(gid), scale, f64(sub_x) * 0.25, f64(sub_y) * 0.25)
+	if box.is_empty() {
 		return
 	}
-	box := cff2_box_of(polys)
-	if box.is_empty() {
+	if polys.len == 0 {
+		unsafe {
+			for i in 0 .. w * h {
+				out[i] = 0
+			}
+		}
 		return
 	}
 	cff2_fill_into(cff2_flatten_edges(polys), -box.left, -box.top, out, w, h)

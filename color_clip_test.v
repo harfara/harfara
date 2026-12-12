@@ -25,7 +25,7 @@ import harfara.shape
 
 const cc_static_hex = '000100000000000000000000000000000022000000000000003700000000000000000000000100050000000a0a000006000a020000400001000000010005000600000c010000000000fa00fa'
 const cc_var_hex = '0001000000000000000000000000000000220000000000000070000000670000003b0000000100050000000a0a000006000a03000040000000000000010000000c00010000001a000100010001000040004000000000050001000100000000000000002000200000020005000102030401000000010005000600000c020000000000fa00fa00000001'
-const cc_pixels_unclipped = 'ff000033ff000033ff000033ff00000aff0000ffff0000ffff0000ffff000033ff0000ffff0000ffff0000ffff000033ff0000ffff0000ffff0000ffff000033'
+const cc_pixels_unclipped = 'ff000040ff000040ff000040ff000010ff0000ffff0000ffff0000ffff000040ff0000ffff0000ffff0000ffff000040ff0000ffff0000ffff0000ffff000040'
 const cc_pixels_clipped = 'ff0000ffff0000ffff0000ffff0000ff'
 
 const cc_glyph_count = 16
@@ -236,7 +236,7 @@ fn test_cc_clip_color_bitmap_pixel_centers() {
 	}
 	got := font.clip_color_bitmap(src, box, 8.0 / 1000.0)
 	assert [got.width, got.height, got.left, got.top] == [2, 3, 0, 4], 'cropped box moved'
-	assert cc_hex(got.pixels) == 'ff000033ff000033ff0000ffff0000ffff0000ffff0000ff', 'cropped pixel centers moved from the recorded pin'
+	assert cc_hex(got.pixels) == 'ff000040ff000040ff0000ffff0000ffff0000ffff0000ff', 'cropped pixel centers moved from the recorded pin'
 	outside := font.ClipBox{
 		start_gid: cc_base
 		end_gid:   cc_base

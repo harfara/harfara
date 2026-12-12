@@ -138,8 +138,8 @@ fn test_embolden_pixel_parity() {
 	opt := raster.SynthOptions{ embolden: true, em_px: em_px }
 	fonts := [f, f, f, g]
 	codes := [u8(65), u8(101), u8(109), u8(101)]
-	want_plain := [u64(25051), u64(15629), u64(32659), u64(25947)]
-	want_emb := [u64(57150), u64(36909), u64(69831), u64(52360)]
+	want_plain := [u64(25473), u64(16226), u64(33631), u64(26302)]
+	want_emb := [u64(57748), u64(37772), u64(70921), u64(52868)]
 	for i in 0 .. 4 {
 		gid := fonts[i].glyph_index(rune(codes[i]))
 		plain := fonts[i].rasterize(gid, em_px, 0, 0)
@@ -165,7 +165,7 @@ fn test_oblique_box_and_parity() {
 	want_h := [22, 15, 15, 17]
 	want_l := [1, -1, -1, -2]
 	want_t := [21, 14, 14, 16]
-	want_sum := [u64(25048), u64(15629), u64(32657), u64(25943)]
+	want_sum := [u64(25479), u64(16228), u64(33633), u64(26298)]
 	ft_w := [21, 13, 25, 16]
 	ft_h := [22, 15, 15, 17]
 	for i in 0 .. 4 {
@@ -195,17 +195,17 @@ fn test_lcd_triple_width_and_energy() {
 	f := load_corpus_font('Amiri-Regular.ttf') or { return }
 	gid := f.glyph_index(rune(u8(65)))
 	plain := f.rasterize(gid, em_px, 0, 0)
-	assert ink_sum(plain) == 25051
+	assert ink_sum(plain) == 25473
 	lcd := raster.to_lcd(plain)
 	assert lcd.width == plain.width * 3
 	assert lcd.width == 63
 	assert lcd.height == plain.height
 	assert lcd.left == plain.left
 	assert lcd.top == plain.top
-	assert lcd.ink_sum() == 75153
-	assert lcd.channel_sum(0) == 25024
-	assert lcd.channel_sum(1) == 25051
-	assert lcd.channel_sum(2) == 25078
+	assert lcd.ink_sum() == 76419
+	assert lcd.channel_sum(0) == 25454
+	assert lcd.channel_sum(1) == 25473
+	assert lcd.channel_sum(2) == 25492
 	assert lcd.channel_sum(1) == ink_sum(plain)
 	assert lcd.channel_sum(0) != lcd.channel_sum(1)
 	assert lcd.channel(3, 5, 1) == plain.ink(3, 5)
