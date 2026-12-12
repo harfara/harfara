@@ -9,10 +9,13 @@
 - [apply_vertical_advances](#apply_vertical_advances)
 - [break_kind](#break_kind)
 - [break_opportunities](#break_opportunities)
+- [break_opportunities_str](#break_opportunities_str)
+- [byte_offset_of_rune](#byte_offset_of_rune)
 - [clamp_index](#clamp_index)
 - [cluster_prefix](#cluster_prefix)
 - [effective_class](#effective_class)
 - [ellipsize_line](#ellipsize_line)
+- [ellipsize_line_str](#ellipsize_line_str)
 - [grapheme_breaks](#grapheme_breaks)
 - [hyphen_patterns](#hyphen_patterns)
 - [hyphenate](#hyphenate)
@@ -30,6 +33,9 @@
 - [larger](#larger)
 - [layout_paragraph](#layout_paragraph)
 - [layout_paragraph_profiled](#layout_paragraph_profiled)
+- [layout_paragraph_profiled_str](#layout_paragraph_profiled_str)
+- [layout_paragraph_str](#layout_paragraph_str)
+- [layout_paragraph_str_with](#layout_paragraph_str_with)
 - [layout_paragraph_with](#layout_paragraph_with)
 - [line_ink_box](#line_ink_box)
 - [log_attrs](#log_attrs)
@@ -37,6 +43,8 @@
 - [mark_script](#mark_script)
 - [measure_line](#measure_line)
 - [measure_paragraph](#measure_paragraph)
+- [measure_paragraph_str](#measure_paragraph_str)
+- [measure_paragraph_str_with](#measure_paragraph_str_with)
 - [measure_paragraph_with](#measure_paragraph_with)
 - [measure_vertical_line](#measure_vertical_line)
 - [neighbour_script](#neighbour_script)
@@ -57,6 +65,9 @@
 - [word_breaks](#word_breaks)
 - [word_tables](#word_tables)
 - [wrap_paragraph](#wrap_paragraph)
+- [wrap_paragraph_str](#wrap_paragraph_str)
+- [wrap_paragraph_str_with](#wrap_paragraph_str_with)
+- [wrap_paragraph_str_with_policy](#wrap_paragraph_str_with_policy)
 - [wrap_paragraph_with](#wrap_paragraph_with)
 - [wrap_paragraph_with_policy](#wrap_paragraph_with_policy)
 - [Align.from](#Align.from)
@@ -75,10 +86,15 @@
 - [BreakOpportunity](#BreakOpportunity)
 - [GlyphQuad](#GlyphQuad)
 - [GraphemeOpts](#GraphemeOpts)
+- [Hit](#Hit)
 - [HyphenBreaks](#HyphenBreaks)
   - [opportunities](#opportunities)
+- [KernOptions](#KernOptions)
 - [LayoutOptions](#LayoutOptions)
 - [Line](#Line)
+  - [hit_test](#hit_test)
+  - [caret_xy](#caret_xy)
+  - [selection_rects](#selection_rects)
   - [draw_order](#draw_order)
 - [LogAttr](#LogAttr)
 - [Profiler](#Profiler)
@@ -86,6 +102,7 @@
   - [stage_calls](#stage_calls)
   - [stage_units](#stage_units)
   - [total_ticks](#total_ticks)
+- [SelectionRect](#SelectionRect)
 - [SentenceOpts](#SentenceOpts)
 - [SentenceTables](#SentenceTables)
 - [TextMetrics](#TextMetrics)
@@ -183,6 +200,28 @@ The returned list is in logical order, not visual order, because the caller is w
 
 [[Return to contents]](#Contents)
 
+## break_opportunities_str
+```v
+fn break_opportunities_str(ctx &shape.Context, text string, mandatory_first bool) []BreakOpportunity
+```
+
+break_opportunities_str returns the break positions of text, the string form of break_opportunities.
+
+[[Return to contents]](#Contents)
+
+## byte_offset_of_rune
+```v
+fn byte_offset_of_rune(text string, idx int) int
+```
+
+byte_offset_of_rune answers the byte offset in text where rune idx starts.
+
+The index counts runes the way `text.runes()` numbers them, which is also how clusters number them, so a hit test, a caret or a selection edge lands back on the source bytes through this call. Index `runes().len` — one past the last rune — answers `text.len`, which is where a selection ending at the text end stops. Any other out-of-range index answers -1 rather than a clamped offset, because a clamped answer would silently move a caret to a character the caller did not name.
+
+The walk below matches the language's own decoder rune for rune: one rune per valid sequence, one U+FFFD per invalid byte with no consumption past it, and codepoints past U+10FFFF refused the way the language refuses them. `strings_test.v` holds the adversarial battery that pins the two together.
+
+[[Return to contents]](#Contents)
+
 ## clamp_index
 ```v
 fn clamp_index(i int, n int) int
@@ -231,6 +270,16 @@ ellipsize_line lays one paragraph out on one line narrowed to max_width, cutting
 end keeps the head, start keeps the tail, middle keeps both ends and cuts the middle out; none draws the whole line whatever its width. The kept ranges are maximal: the longest head (tail, ends) whose width beside the ellipsis still fits. When nothing of the text fits, the line is the ellipsis alone, which then overflows a width narrower than itself — the caller clips, because only it knows what clipping means.
 
 The ellipsis is U+2026 HORIZONTAL ELLIPSIS, resolved from the font set the way wrap_paragraph_with_policy resolves its hyphen: the first font covering it, falling back to the flat pick. A set with no ellipsis glyph ellipsizes nothing and the full line comes back, the way a set with no hyphen glyph hyphenates nothing. Tabs are already expanded by layout_paragraph_with, so a tabbed line narrows against its stops; wrap modes do not apply, because there is only one line; vertical text is out of scope and comes back whole, the way hyphenation skips vertical columns.
+
+[[Return to contents]](#Contents)
+
+## ellipsize_line_str
+```v
+fn ellipsize_line_str(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, max_width f64, options &LayoutOptions, mode EllipsizeMode) Line
+```
+
+ellipsize_line_str ellipsizes text to max_width, the string form of ellipsize_line.
 
 [[Return to contents]](#Contents)
 
@@ -401,6 +450,8 @@ fn kern_pairs(mut glyphs []shape.Glyph, em_px f64, script string, lang string, r
 
 The kern folds into the advance of the visually first glyph of the pair — the first logical glyph going left to right, the second going right to left — which is where HarfBuzz reports it: AV tightens A's advance, and e-f in an RTL run tightens f's.
 
+The legacy `kern` table is not read here: this keeps the default (GPOS-only) answer for every caller written before KernOptions.
+
 [[Return to contents]](#Contents)
 
 ## larger
@@ -433,6 +484,36 @@ fn layout_paragraph_profiled(ctx &shape.Context, cps []rune, base_dir shape.Dire
 ```
 
 layout_paragraph_profiled is layout_paragraph_with with the caller's profiler enabled: the returned line is identical, and prof carries the per-stage costs (see profiler.v for the stage map). A disabled profiler stays silent; this entry point is the opt-in.
+
+[[Return to contents]](#Contents)
+
+## layout_paragraph_profiled_str
+```v
+fn layout_paragraph_profiled_str(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, options &LayoutOptions, mut prof Profiler) Line
+```
+
+layout_paragraph_profiled_str lays out text, the string form of layout_paragraph_profiled.
+
+[[Return to contents]](#Contents)
+
+## layout_paragraph_str
+```v
+fn layout_paragraph_str(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64) Line
+```
+
+layout_paragraph_str lays out text, the string form of layout_paragraph. No discretionary features are applied. Use layout_paragraph_str_with to ask for any.
+
+[[Return to contents]](#Contents)
+
+## layout_paragraph_str_with
+```v
+fn layout_paragraph_str_with(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, options &LayoutOptions) Line
+```
+
+layout_paragraph_str_with lays out text, the string form of layout_paragraph_with.
 
 [[Return to contents]](#Contents)
 
@@ -511,6 +592,26 @@ measure_paragraph reports what a caller needs to know about cps before it draws 
 It is a separate function rather than a field on Line because the common caller of it never wants a Line: a caller measuring a paragraph to choose a width, or to collapse text to its narrowest form, has no use for 400 positioned glyphs and would have to throw them away.
 
 No discretionary features are applied. Use measure_paragraph_with to ask for any.
+
+[[Return to contents]](#Contents)
+
+## measure_paragraph_str
+```v
+fn measure_paragraph_str(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64) TextMetrics
+```
+
+measure_paragraph_str measures text, the string form of measure_paragraph. No discretionary features are applied. Use measure_paragraph_str_with to measure with the same options the line is drawn with.
+
+[[Return to contents]](#Contents)
+
+## measure_paragraph_str_with
+```v
+fn measure_paragraph_str_with(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, options &LayoutOptions) TextMetrics
+```
+
+measure_paragraph_str_with measures text, the string form of measure_paragraph_with.
 
 [[Return to contents]](#Contents)
 
@@ -747,6 +848,36 @@ A word longer than the width is not split. It goes on a line of its own and over
 A text with no break opportunity in it returns one line, however narrow the width. Squeezing it anyway would mean breaking inside a word.
 
 No discretionary features are applied. Use wrap_paragraph_with to ask for any.
+
+[[Return to contents]](#Contents)
+
+## wrap_paragraph_str
+```v
+fn wrap_paragraph_str(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, max_width f64) []WrappedLine
+```
+
+wrap_paragraph_str wraps text to max_width, the string form of wrap_paragraph.
+
+[[Return to contents]](#Contents)
+
+## wrap_paragraph_str_with
+```v
+fn wrap_paragraph_str_with(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, max_width f64, options &LayoutOptions) []WrappedLine
+```
+
+wrap_paragraph_str_with wraps text to max_width, the string form of wrap_paragraph_with.
+
+[[Return to contents]](#Contents)
+
+## wrap_paragraph_str_with_policy
+```v
+fn wrap_paragraph_str_with_policy(ctx &shape.Context, text string, base_dir shape.Direction, fs &shape.FontSet,
+	em_px f64, max_width f64, options &LayoutOptions, policy BreakPolicy) []WrappedLine
+```
+
+wrap_paragraph_str_with_policy wraps text to max_width under policy, the string form of wrap_paragraph_with_policy.
 
 [[Return to contents]](#Contents)
 
@@ -1008,6 +1139,26 @@ GraphemeOpts are the break-fix knobs. Both default to false; setting one neuters
 
 [[Return to contents]](#Contents)
 
+## Hit
+```v
+struct Hit {
+pub:
+	// index is the input rune index the caret belongs to.
+	index int
+	// trailing says the caret goes after index rather than before it.
+	trailing bool
+	// x and y are the caret point in line coordinates.
+	x f64
+	y f64
+}
+```
+
+Hit is where a point in line coordinates lands.
+
+index and trailing name the logical caret the way Pango does: the caret goes before character index when trailing is false, after it when true. x and y are where to draw it: (x, 0) on a horizontal line, (0, y) down a vertical column.
+
+[[Return to contents]](#Contents)
+
 ## HyphenBreaks
 ```v
 struct HyphenBreaks {
@@ -1028,6 +1179,20 @@ fn (p HyphenBreaks) opportunities(ctx &shape.Context, cps []rune, mandatory_firs
 ```
 
 opportunities answers the break positions with hyphenation points merged in: UAX #14 first, then Liang points inside words (empty patterns take the generated US-English table). A hyphen break carries no hyphen glyph; the caller appends one when it draws the split.
+
+[[Return to contents]](#Contents)
+
+## KernOptions
+```v
+struct KernOptions {
+pub mut:
+	use_legacy_kern bool
+}
+```
+
+KernOptions are the caller's choices about legacy `kern` handling.
+
+use_legacy_kern applies the font's legacy `kern` table (format 0 ordered pairs, Microsoft variant) to pairs no GPOS rule covers, and to every pair of a font with no GPOS at all. False (the default) ignores the table entirely, even when it is the font's only kerning. A font that kerns a pair through GPOS is never double-kerned: GPOS speaks first and the legacy value fills the gaps it leaves.
 
 [[Return to contents]](#Contents)
 
@@ -1108,14 +1273,13 @@ pub mut:
 	// mechanism: every tab keeps its font advance exactly as before. Only
 	// horizontal lines expand tabs; vertical columns ignore this.
 	tab_stops []f64
+	// legacy_kern reads the legacy `kern` table for pairs GPOS leaves
+	// alone. Disabled by default, which kerns from GPOS alone exactly as
+	// every line laid out before this control: old fonts that carry only
+	// a `kern` table draw unkerned unless the caller asks.
+	legacy_kern KernOptions
 }
 ```
-
-LayoutOptions are the choices about a line that belong to the caller rather than to the engine.
-
-The default is the one every other shaper defends: calt, liga and clig on, everything else off, so the line is the text as drawn everywhere. A text engine that fused nothing while every editor fused `=>` could not be relied on to measure code, and one that fused discretionary pairs on the caller's behalf could not be relied on to measure anything.
-
-What is not here is a direction. That is the base_dir argument of layout_paragraph and its siblings, and adding it here as well would leave two sources for one decision with no stated precedence, which is the kind of thing that works until a caller sets the one that is ignored.
 
 [[Return to contents]](#Contents)
 
@@ -1157,12 +1321,55 @@ pub mut:
 	// gets the smaller number here and clips the ink itself, because an engine that shrank the ascent to
 	// fit a request would be reporting a box it cannot measure.
 	line_height f64
+	// vertical says the line is one vertical column rather than one horizontal
+	// line: glyphs run top to bottom, Line.width is the column width and
+	// Line.height its length. It is a field rather than an inference because
+	// nothing else on the line says so reliably — height is zero for an empty
+	// column too, and marks carry y offsets in horizontal lines as well — and
+	// a caller reading the axis wrong would place every caret and selection
+	// on the wrong one. The geometry calls in geometry.v read this flag; a
+	// Line built before it existed reads as horizontal, which is what every
+	// such line was.
+	vertical bool
 }
 ```
 
 Line is a laid out paragraph: positioned glyphs, left to right in horizontal mode, top to bottom down one column in vertical mode.
 
 A vertical line is one column, not a page: breaking text across columns and stacking them right to left is the caller's work, and this is what it stacks with — width is the column's width, height its length, and line_height the stacking step, so columns go leftward by line_height each.
+
+[[Return to contents]](#Contents)
+
+## hit_test
+```v
+fn (line &Line) hit_test(x f64, y f64) Hit
+```
+
+hit_test maps a point in line coordinates to the nearest logical caret.
+
+The point is located along the line's axis — x for a horizontal line, y for a vertical column — and the cross axis is ignored, so a click above the ascender or below the descender still names the closest caret rather than nothing. Every point maps somewhere: there is no failure to report, which is why this returns a Hit rather than an optional.
+
+At a bidi seam the two sides name different carets at one coordinate; the side the point approaches from wins, and an exact hit leans with the paragraph direction.
+
+[[Return to contents]](#Contents)
+
+## caret_xy
+```v
+fn (line &Line) caret_xy(pos int) (f64, f64)
+```
+
+caret_xy answers where to draw the caret for logical position pos: (x, 0) on a horizontal line, (0, y) down a vertical column. The bar itself runs from -line.ascent to line.descent; only its axis position is answered here because the cross extent is the line's, not the character's.
+
+A position no stop names — inside a ligature, or beside an invisible character — snaps to the narrowest boundary spanning it; a position past either end clamps to that end. Snapping is reported by position alone: the answer is still the coordinate to draw at.
+
+[[Return to contents]](#Contents)
+
+## selection_rects
+```v
+fn (line &Line) selection_rects(start int, end int) []SelectionRect
+```
+
+selection_rects answers the highlight boxes for the half-open logical range [start, end): one rectangle per contiguous visual run, in visual order. A reversed range is normalized, an empty one answers nothing, and a range touching only part of a ligature highlights the whole glyph — carets do not split fusions, and neither does this.
 
 [[Return to contents]](#Contents)
 
@@ -1264,6 +1471,21 @@ fn (p &Profiler) total_ticks() i64
 ```
 
 total_ticks answers the sum over all five stages.
+
+[[Return to contents]](#Contents)
+
+## SelectionRect
+```v
+struct SelectionRect {
+pub:
+	x f64
+	y f64
+	w f64
+	h f64
+}
+```
+
+SelectionRect is one highlighted box in line coordinates: x left, y top (at -line.ascent), w width, h line.ascent + line.descent. A range crossing a bidi run boundary answers one rect per visual run, in visual order; an empty range answers no rects.
 
 [[Return to contents]](#Contents)
 
@@ -1398,4 +1620,4 @@ The range is in input indices and it is the whole of what a caller needs to draw
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 7 Dec 2026 22:38:13
+#### Powered by vdoc. Generated on: 12 Dec 2026 21:46:42

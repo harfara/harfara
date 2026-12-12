@@ -1,8 +1,8 @@
 module font
 
-// Face is a loaded font: its sfnt directory, parsed metrics tables and a
-// rasteriser handle. Everything the shaper needs to place a glyph comes from
-// here; outlines stay inside stb_truetype.
+// Face is a loaded font: its sfnt directory and parsed tables.
+// Everything the shaper needs to place a glyph comes from here; outlines
+// stay in their tables until the raster backend flattens them.
 //
 // Fields are mutable because they are filled in once during construction; the
 // accessors below are the intended read path.
@@ -11,11 +11,13 @@ pub mut:
 	sfnt  &Sfnt
 	cmaps []Cmap
 	// cff2 is the parsed CFF2 table of a CFF2 face, populated in new_face so
-	// the raster backend has outlines to draw. stb_truetype parses CFF1 but
-	// not CFF2; without this table a CFF2 face loads and shapes but has no
-	// ink. Inspection callers keep using parse_cff2/parse_cff2_from_sfnt on
-	// the table bytes directly.
+	// the raster backend has outlines to draw; without this table a CFF2
+	// face loads and shapes but has no ink. Inspection callers keep using
+	// parse_cff2/parse_cff2_from_sfnt on the table bytes directly.
+	// cff is the parsed CFF table of a CFF1 face, populated the same way
+	// for the same reason: the raster backend reads it per glyph.
 	cff2 ?&Cff2
+	cff  ?&Cff
 	// gsub is the font's glyph substitution table, when it has a usable one. It is how a
 	// letter's Arabic shape is found, for a font that keeps its shapes in GSUB rather than
 	// in the cmap.
@@ -36,10 +38,6 @@ pub mut:
 	glyphs       []GlyphMetrics
 	units_per_em int
 	num_glyphs   int
-	// stb_buf is raw storage for stb_truetype's opaque font handle. It must
-	// stay alive for as long as stb_ok is true, so it lives inside Face rather
-	// than on the stack.
-	stb_buf [stbtt_fontinfo_bytes]u8
 	// Vertical metrics, in design units.
 	ascender  f64
 	descender f64
@@ -86,7 +84,6 @@ pub mut:
 	// default is the top of the vertical em box.
 	vorg_default_y int
 	vorg_y         map[u16]int
-	stb_ok         bool
 	units_per_em_f f64
 	// var_coords holds the caller-chosen design coordinates, one per fvar
 	// axis, the way an FT_Face holds what FT_Set_Var_Design_Coordinates
@@ -134,6 +131,18 @@ pub mut:
 // none when there is no table or it is corrupt. new_face uses it so a CFF2
 // face that loads today keeps loading however its table parses; only the
 // CFF2 raster stays empty on a corrupt table.
+// cff_of parses the CFF table of an sfnt that carries one, or answers
+// none when there is no table or it is corrupt. new_face uses it the way
+// it uses cff2_of: a face that loads today keeps loading however its table
+// parses; only the CFF raster stays empty on a corrupt table.
+fn cff_of(sfnt &Sfnt) ?&Cff {
+	if !sfnt.has(tag_cff) {
+		return none
+	}
+	c := parse_cff_from_sfnt(sfnt) or { return none }
+	return &c
+}
+
 fn cff2_of(sfnt &Sfnt) ?&Cff2 {
 	if !sfnt.has(tag_cff2) {
 		return none
@@ -157,14 +166,15 @@ pub fn new_face(data []u8) !&Face {
 	face.read_os2()
 	face.read_post()
 	face.cmaps = parse_cmap(sfnt.table_data(tag_cmap))
-	// A CFF2 face parses its CFF2 table here so the raster backend below has
-	// outlines to draw: stb_truetype parses CFF1 but not CFF2, and without
-	// the table the face loads and shapes but has no ink. Best-effort none
-	// on a corrupt table: a face that loads today keeps loading, and only
-	// its CFF2 raster stays empty. The eager parse costs ~1% on CFF2 loads
-	// (measured when it was removed as dead work); now that the raster
-	// backend reads it, the cost buys the ink.
+	// A CFF2 face parses its CFF2 table here, a CFF1 face its CFF table,
+	// so the raster backend below has outlines to draw; without the table
+	// the face loads and shapes but has no ink. Best-effort none on a
+	// corrupt table: a face that loads today keeps loading, and only its
+	// raster stays empty. The eager parse costs ~1% on CFF2 loads (measured
+	// when it was removed as dead work); now that the raster backend reads
+	// it, the cost buys the ink.
 	face.cff2 = cff2_of(sfnt)
+	face.cff = cff_of(sfnt)
 	// Substitution and positioning are both optional, and a font without them still loads, so
 	// a missing or unparsable table is left as none rather than failing the face.
 	//
@@ -191,7 +201,6 @@ pub fn new_face(data []u8) !&Face {
 	} else {
 		1000.0
 	}
-	face.init_stb(data)
 	return face
 }
 
@@ -427,31 +436,14 @@ pub fn (f &Face) read_variable_axes() []VariableAxis {
 	return out
 }
 
-// stb_ptr returns the address of the rasteriser handle.
-pub fn (f &Face) stb_ptr() voidptr {
-	return voidptr(&f.stb_buf[0])
-}
-
 // is_cff2 reports whether the face rasterizes through the CFF2 backend:
-// the table parsed and populated in new_face. A CFF2 face has no glyf and
-// stb cannot parse CFF2, so without this branch it would have no ink.
+// the table parsed and populated in new_face. A CFF2 face has no glyf, so
+// without this branch it would have no ink.
 pub fn (f &Face) is_cff2() bool {
 	if _ := f.cff2 {
 		return true
 	}
 	return false
-}
-
-// init_stb creates the rasteriser handle over the same bytes.
-pub fn (mut f Face) init_stb(data []u8) {
-	offset := stbtt_get_font_offset_for_index(data, 0)
-	if offset < 0 {
-		return
-	}
-	if stbtt_init_font(f.stb_ptr(), data, offset) == 0 {
-		return
-	}
-	f.stb_ok = true
 }
 
 // glyph_index maps a codepoint to a glyph index via 'cmap'.

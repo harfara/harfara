@@ -136,6 +136,8 @@
   - [vkern_offset](#vkern_offset)
   - [single_adjustment](#single_adjustment)
   - [kerns](#kerns)
+  - [has_legacy_kern](#has_legacy_kern)
+  - [legacy_kern_offset](#legacy_kern_offset)
   - [context_placement](#context_placement)
   - [contextually_positions](#contextually_positions)
   - [places_marks_on_ligatures](#places_marks_on_ligatures)
@@ -1853,6 +1855,28 @@ fn (f &Font) kerns(script string, lang string) bool
 
 kerns reports whether the font has any pair adjustment for a script.
 
+This is the GPOS answer only: a legacy `kern` table is not counted, because the engine does not apply it unless the caller asks (see KernOptions). A font with only a `kern` table reports false here and true from has_legacy_kern below.
+
+[[Return to contents]](#Contents)
+
+## has_legacy_kern
+```v
+fn (f &Font) has_legacy_kern() bool
+```
+
+has_legacy_kern reports whether the font carries a usable legacy `kern` table: horizontal format-0 pairs (see new_kern). A font with only this table is drawn unkerned by default; the legacy pairs apply only behind KernOptions.use_legacy_kern.
+
+[[Return to contents]](#Contents)
+
+## legacy_kern_offset
+```v
+fn (f &Font) legacy_kern_offset(left_gid u16, right_gid u16) ?int
+```
+
+legacy_kern_offset answers the legacy adjustment for one pair of glyph ids, in design units: negative tightens, positive opens. The order is the text's own, the way kern_offset reads its pairs. None means the table names no rule for this pair, or the font carries no usable table at all.
+
+Unlike kern_offset this takes no script: the `kern` table has no script or language records, which is the whole reason GPOS replaced it. A font that kerns one script differently from another cannot say so here.
+
 [[Return to contents]](#Contents)
 
 ## context_placement
@@ -1975,7 +1999,7 @@ fn (f &Font) rasterize(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBit
 
 rasterize renders a glyph. sub_x and sub_y select a quarter-pixel bin, so callers can round to 0, 0.25, 0.5 or 0.75 of a pixel. rasterize renders one glyph at em_px and returns its coverage in 8 bits, with the ink box placed relative to the pen on the baseline.
 
-sub_x and sub_y are the subpixel offset of the pen, in **quarters of a pixel**: four is one whole pixel, and a whole pixel or more shifts the ink as far as it says. They are quarters rather than the sixtieths stb_truetype itself takes because the rasteriser behind this counts a pixel in quarters, which keeps a glyph's cache key to four positions per pixel instead of sixty-four.
+sub_x and sub_y are the subpixel offset of the pen, in **quarters of a pixel**: four is one whole pixel, and a whole pixel or more shifts the ink as far as it says. They are quarters rather than sixtieths because the rasteriser behind this counts a pixel in quarters, which keeps a glyph's cache key to four positions per pixel instead of sixty-four.
 
 Passing sixtieths here is the mistake worth naming, because it is the other convention and the failure is not obviously a bad argument: sixtieths of a pixel read as quarters is sixteen times too far, so every glyph is drawn up to sixteen pixels from where the layout put it and a line of text comes out as overlapping ink. A glyph placed at x of 17.39 is drawn at 17 with sub_x of 2.
 
@@ -2478,6 +2502,16 @@ pub mut:
 	// FontSet. It is none only when the chain was empty. The caller needs it to rasterise,
 	// and the font carries the units the advance was scaled from.
 	font ?&Font
+	// rtl says the glyph belongs to a right-to-left run: the embedding level
+	// of its isolating run sequence is odd. It is stamped per glyph where
+	// runs are shaped, from the level of the letter itself, and every
+	// transform after that copies the glyph whole, so the flag travels with
+	// it untouched. Geometry reads it to tell a bidi seam — two runs
+	// meeting — from a fusion inside one run, which cluster arithmetic
+	// alone cannot do: reordering puts non-adjacent clusters next to each
+	// other with either sign. A glyph built outside the pipeline reads as
+	// left-to-right, which is what every such glyph was.
+	rtl bool
 }
 ```
 
@@ -3218,4 +3252,4 @@ split_run is the identity: Tibetan has no split vowels to decompose.
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 7 Dec 2026 22:38:12
+#### Powered by vdoc. Generated on: 12 Dec 2026 21:46:41

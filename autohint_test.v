@@ -150,12 +150,12 @@ fn test_autohint_arabic_zones_and_reference_boxes() {
 		ink := f.face.autohint_rasterize(gid, px, 0, 0, opt)
 		assert ink.coverage_sum() > 0, 'dal lost its ink at ${px}px'
 		assert ink.top == ref_top[xi], 'dal top at ${px}px: ${ink.top}'
-		// At 12 px the unhinted stb box is already a pixel wider than
+		// At 12 px the unhinted box is already a pixel wider than
 		// FreeType's; allow that one extra column, and one pixel elsewhere.
 		width_slack := if xi == 0 { 2 } else { 1 }
 		assert math.abs(ink.width - ref_width[xi]) <= width_slack, 'dal width at ${px}px: ${ink.width}'
 		assert math.abs(ink.height - ref_height[xi]) <= 1
-		// stb signs left the opposite way: compare magnitudes, not signs.
+		// Boxes point left the opposite way: compare magnitudes, not signs.
 		assert math.abs(ink.left + ref_left[xi]) <= 1, 'dal left at ${px}px: ${ink.left}'
 		if xi == 2 {
 			assert ink.coverage_sum() == 12276, 'dal 32px sum ${ink.coverage_sum()}'

@@ -126,6 +126,7 @@
 - [new_gdef](#new_gdef)
 - [new_gpos](#new_gpos)
 - [new_gsub](#new_gsub)
+- [new_kern](#new_kern)
 - [new_reader](#new_reader)
 - [new_shaper](#new_shaper)
 - [no_snap_auto_hint_options](#no_snap_auto_hint_options)
@@ -205,8 +206,6 @@
 - [spans_run](#spans_run)
 - [spans_span](#spans_span)
 - [splice](#splice)
-- [stbtt_get_font_offset_for_index](#stbtt_get_font_offset_for_index)
-- [stbtt_init_font](#stbtt_init_font)
 - [textfont_dump](#textfont_dump)
 - [textfont_load](#textfont_load)
 - [var_apply_avar](#var_apply_avar)
@@ -391,9 +390,7 @@
   - [read_os2](#read_os2)
   - [read_post](#read_post)
   - [read_variable_axes](#read_variable_axes)
-  - [stb_ptr](#stb_ptr)
   - [is_cff2](#is_cff2)
-  - [init_stb](#init_stb)
   - [glyph_index](#glyph_index)
   - [has_glyph](#has_glyph)
   - [codepoint_for](#codepoint_for)
@@ -415,16 +412,21 @@
   - [var_coords](#var_coords)
   - [instanced_glyph_points](#instanced_glyph_points)
   - [glyph_outline](#glyph_outline)
+  - [glyf_box](#glyf_box)
+  - [cff1_box](#cff1_box)
+  - [glyf_bitmap](#glyf_bitmap)
+  - [cff1_bitmap](#cff1_bitmap)
+  - [glyf_render_into](#glyf_render_into)
+  - [cff1_render_into](#cff1_render_into)
+  - [render_into](#render_into)
+  - [rasterize_glyph](#rasterize_glyph)
+  - [box_only](#box_only)
   - [autohint_outline](#autohint_outline)
   - [hinted_box](#hinted_box)
   - [hinted_rasterize](#hinted_rasterize)
   - [var_instanced_box](#var_instanced_box)
   - [var_instanced_bitmap](#var_instanced_bitmap)
   - [var_render_into](#var_render_into)
-  - [px_scale](#px_scale)
-  - [render_into](#render_into)
-  - [rasterize_glyph](#rasterize_glyph)
-  - [box_only](#box_only)
 - [FeaResult](#FeaResult)
 - [Feature](#Feature)
 - [Gdef](#Gdef)
@@ -542,6 +544,9 @@
 - [InstanceSpec](#InstanceSpec)
 - [InstancedOutline](#InstancedOutline)
 - [KernChainPair](#KernChainPair)
+- [KernPair](#KernPair)
+- [KernTable](#KernTable)
+  - [offset_for](#offset_for)
 - [Ligatable](#Ligatable)
 - [LigatureAnchorPair](#LigatureAnchorPair)
 - [LigatureComponent](#LigatureComponent)
@@ -1300,14 +1305,6 @@ A WOFF2 file ('wOF2', 0x774F4632) holds one sfnt font as a 48-byte header, a tab
 WOFF2 metadata and private blocks are skipped: they carry author and licence descriptions, not shaping data, and nothing in the engine reads them.
 
 The brotli decoder is pure V (`harfara.brotli`, vendored from V's `x/compress/brotli` with the streaming callback and the prefix-table leak fix): no C code, no C library. WOFF2 writing lives in font/woff2write.v and uses the pure-V encoder in the same module.
-
-[[Return to contents]](#Contents)
-
-```v
-const stbtt_fontinfo_bytes = 512
-```
-
-stbtt_fontinfo is opaque: the real definition lives inside the C header, so V cannot mirror its layout without duplicating a union-heavy struct that could drift between stb_truetype versions. Instead the Face reserves a raw buffer and hands its address to C. The real struct is ~168 bytes on LP64; the reservation is deliberately generous so a header upgrade cannot overflow it.
 
 [[Return to contents]](#Contents)
 
@@ -2462,6 +2459,17 @@ The parameter is named raw rather than data because data is a field name in this
 
 [[Return to contents]](#Contents)
 
+## new_kern
+```v
+fn new_kern(raw []u8) ?&KernTable
+```
+
+new_kern parses the `kern` table, or returns none when there is nothing usable in it: no table at all, a version this reader does not speak, a truncation anywhere in what it does read, or no accepted subtable left after skipping. A table that only kerns vertically is the same as no table, not an error: there is no vertical legacy path to feed it to.
+
+Only format 0 is read. Format 2 (class-based) stays open: no measured font needs it here, and a reader verified only against tables built to match it is the fixture-matches-reader failure.
+
+[[Return to contents]](#Contents)
+
 ## new_reader
 ```v
 fn new_reader(data []u8) Reader
@@ -3282,24 +3290,6 @@ fn splice(items []Ligatable, sub Substitution) []Ligatable
 ```
 
 splice applies a substitution's edits to a run.
-
-[[Return to contents]](#Contents)
-
-## stbtt_get_font_offset_for_index
-```v
-fn stbtt_get_font_offset_for_index(data []u8, index int) int
-```
-
-stbtt_get_font_offset_for_index resolves the sfnt offset of a face, handling font collections. It returns a negative value on failure.
-
-[[Return to contents]](#Contents)
-
-## stbtt_init_font
-```v
-fn stbtt_init_font(info voidptr, data []u8, offset int) int
-```
-
-stbtt_init_font prepares a rasteriser handle. It returns non-zero on success.
 
 [[Return to contents]](#Contents)
 
@@ -5321,11 +5311,13 @@ pub mut:
 	sfnt  &Sfnt
 	cmaps []Cmap
 	// cff2 is the parsed CFF2 table of a CFF2 face, populated in new_face so
-	// the raster backend has outlines to draw. stb_truetype parses CFF1 but
-	// not CFF2; without this table a CFF2 face loads and shapes but has no
-	// ink. Inspection callers keep using parse_cff2/parse_cff2_from_sfnt on
-	// the table bytes directly.
+	// the raster backend has outlines to draw; without this table a CFF2
+	// face loads and shapes but has no ink. Inspection callers keep using
+	// parse_cff2/parse_cff2_from_sfnt on the table bytes directly.
+	// cff is the parsed CFF table of a CFF1 face, populated the same way
+	// for the same reason: the raster backend reads it per glyph.
 	cff2 ?&Cff2
+	cff  ?&Cff
 	// gsub is the font's glyph substitution table, when it has a usable one. It is how a
 	// letter's Arabic shape is found, for a font that keeps its shapes in GSUB rather than
 	// in the cmap.
@@ -5334,16 +5326,18 @@ pub mut:
 	// them. Together they say where a mark goes on the letter it belongs to.
 	gpos ?&Gpos
 	gdef ?&Gdef
+	// kern is the font's legacy kerning table, when it carries a usable
+	// one: horizontal format-0 pairs (see new_kern for what usable means).
+	// It is read but not applied unless the caller asks: by default the
+	// engine kerns from GPOS alone, which is where every font worth
+	// using puts it.
+	kern ?&KernTable
 	// glyphs is retained for source compatibility but is no longer populated:
 	// read_hmtx writes advances and lsbs directly, which is where every metric
 	// accessor reads. Use those two arrays instead.
 	glyphs       []GlyphMetrics
 	units_per_em int
 	num_glyphs   int
-	// stb_buf is raw storage for stb_truetype's opaque font handle. It must
-	// stay alive for as long as stb_ok is true, so it lives inside Face rather
-	// than on the stack.
-	stb_buf [stbtt_fontinfo_bytes]u8
 	// Vertical metrics, in design units.
 	ascender  f64
 	descender f64
@@ -5390,7 +5384,6 @@ pub mut:
 	// default is the top of the vertical em box.
 	vorg_default_y int
 	vorg_y         map[u16]int
-	stb_ok         bool
 	units_per_em_f f64
 	// var_coords holds the caller-chosen design coordinates, one per fvar
 	// axis, the way an FT_Face holds what FT_Set_Var_Design_Coordinates
@@ -5408,7 +5401,7 @@ pub mut:
 }
 ```
 
-Face is a loaded font: its sfnt directory, parsed metrics tables and a rasteriser handle. Everything the shaper needs to place a glyph comes from here; outlines stay inside stb_truetype.
+Face is a loaded font: its sfnt directory and parsed tables. Everything the shaper needs to place a glyph comes from here; outlines stay in their tables until the raster backend flattens them.
 
 Fields are mutable because they are filled in once during construction; the accessors below are the intended read path.
 
@@ -5791,30 +5784,12 @@ The axis size is checked rather than assumed. A table claiming records that are 
 
 [[Return to contents]](#Contents)
 
-## stb_ptr
-```v
-fn (f &Face) stb_ptr() voidptr
-```
-
-stb_ptr returns the address of the rasteriser handle.
-
-[[Return to contents]](#Contents)
-
 ## is_cff2
 ```v
 fn (f &Face) is_cff2() bool
 ```
 
-is_cff2 reports whether the face rasterizes through the CFF2 backend: the table parsed and populated in new_face. A CFF2 face has no glyf and stb cannot parse CFF2, so without this branch it would have no ink.
-
-[[Return to contents]](#Contents)
-
-## init_stb
-```v
-fn (mut f Face) init_stb(data []u8)
-```
-
-init_stb creates the rasteriser handle over the same bytes.
+is_cff2 reports whether the face rasterizes through the CFF2 backend: the table parsed and populated in new_face. A CFF2 face has no glyf, so without this branch it would have no ink.
 
 [[Return to contents]](#Contents)
 
@@ -6013,6 +5988,93 @@ glyph_outline reads one glyph's outline: its points, curve flags, contour ends a
 
 [[Return to contents]](#Contents)
 
+## glyf_box
+```v
+fn (f &Face) glyf_box(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
+```
+
+glyf_box answers gid's ink box without rendering, through the TrueType outline and the flattener. Coverageless, like box_only.
+
+[[Return to contents]](#Contents)
+
+## cff1_box
+```v
+fn (f &Face) cff1_box(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
+```
+
+cff1_box answers gid's ink box without rendering, through the CFF interpreter and the flattener. Coverageless, like box_only.
+
+[[Return to contents]](#Contents)
+
+## glyf_bitmap
+```v
+fn (f &Face) glyf_bitmap(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
+```
+
+glyf_bitmap renders gid's TrueType outline at em_px and the caller's shift: the box from glyf_box with coverage from the same polygons, so measuring and drawing agree.
+
+[[Return to contents]](#Contents)
+
+## cff1_bitmap
+```v
+fn (f &Face) cff1_bitmap(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
+```
+
+cff1_bitmap renders gid's CFF outline at em_px and the caller's shift: the box from cff1_box with coverage from the same polygons, so measuring and drawing agree.
+
+[[Return to contents]](#Contents)
+
+## glyf_render_into
+```v
+fn (f &Face) glyf_render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out &u8, w int, h int)
+```
+
+glyf_render_into fills the caller's w*h buffer with gid's TrueType outline at the caller's shift, positioned the way the other render_into paths position ink: buffer pixel (dx, dy) covers the shifted origin plus (dx, dy).
+
+[[Return to contents]](#Contents)
+
+## cff1_render_into
+```v
+fn (f &Face) cff1_render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out &u8, w int, h int)
+```
+
+cff1_render_into fills the caller's w*h buffer with gid's CFF outline at the caller's shift, positioned the way the other render_into paths position ink: buffer pixel (dx, dy) covers the shifted origin plus (dx, dy).
+
+[[Return to contents]](#Contents)
+
+## render_into
+```v
+fn (f &Face) render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out &u8, w int, h int)
+```
+
+render_into draws gid into a caller-owned buffer of exactly w*h bytes, at the same scale and subpixel shift rasterize_glyph would use. The buffer is the caller's so that a C caller can own it outright: a V array dropped across the C boundary would have to be freed with the C free, which couples the caller to the allocator the V array came from. When the face carries a non-default variation instance, the instanced outline is authoritative instead: the fill comes from the flattened instanced polygons, so instanced (and composite) glyphs rasterize varied rather than as their default. CBDT/sbix strikes and COLR layers keep their own paths and never reach this branch for strike glyphs.
+
+[[Return to contents]](#Contents)
+
+## rasterize_glyph
+```v
+fn (f &Face) rasterize_glyph(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
+```
+
+rasterize_glyph renders one glyph at an integer pixel size.
+
+sub_x and sub_y snap the position to quarter-pixel bins, which is what stops animated text from shimmering as the pen lands on fractional coordinates. A non-default variation instance renders from the instanced outline; otherwise the default outline fills through the shared even-odd backend.
+
+[[Return to contents]](#Contents)
+
+## box_only
+```v
+fn (f &Face) box_only(gid u16, em_px f64) raster.GlyphBitmap
+```
+
+box_only reports a glyph's ink box without rendering.
+
+The bitmap it returns carries left, top, width and height and no coverage, which is everything a caller measuring an extent needs and nothing a caller drawing would want. This is the difference between measuring a line and drawing one: rasterize_glyph runs a scanline fill over the whole box and allocates a width*height buffer to do it, and a layout pass that wants to know how tall a line is throws all of that away. Asking for the box instead skips the fill, skips the allocation, and is what makes measuring a paragraph cheap enough to do for every candidate width.
+
+The box comes from the same flattened polygons the fill walks: box and bitmap agree because they share the outline walk, not because two implementations were kept in step. A non-default variation instance measures the instanced outline instead, so instanced composites measure varied; CBDT/sbix/COLR callers keep their own boxes.
+
+[[Return to contents]](#Contents)
+
 ## autohint_outline
 ```v
 fn (f &Face) autohint_outline(gid u16, em_px f64) HintedOutline
@@ -6064,48 +6126,6 @@ fn (f &Face) var_render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out &u8, 
 ```
 
 var_render_into fills the caller's w*h buffer with the instanced outline at the caller's shift, positioned the way `render_into` positions stb ink: buffer pixel (dx, dy) covers the square at the shifted origin plus (dx, dy). A glyph with no instanced ink leaves the buffer zeros.
-
-[[Return to contents]](#Contents)
-
-## px_scale
-```v
-fn (f &Face) px_scale(em_px f64) f32
-```
-
-px_scale returns the stb_truetype scale factor for an em size: pixels per design unit. This is the factor stb expects, and it is the reciprocal of what Face.scale does, which converts the other way round.
-
-[[Return to contents]](#Contents)
-
-## render_into
-```v
-fn (f &Face) render_into(gid u16, em_px f64, sub_x i32, sub_y i32, out &u8, w int, h int)
-```
-
-render_into draws gid into a caller-owned buffer of exactly w*h bytes, at the same scale and subpixel shift rasterize_glyph would use. The buffer is the caller's so that a C caller can own it outright: a V array dropped across the C boundary would have to be freed with the C free, which couples the caller to the allocator the V array came from. The C call below is the same one rasterize_glyph makes, with the same arguments, so the two agree pixel for pixel; stbtt_test.v pins rasterize_glyph and through it this path. When the face carries a non-default variation instance, the instanced outline is authoritative instead: the fill comes from the flattened instanced polygons, so instanced (and composite) glyphs rasterize varied rather than as their default. CBDT/sbix strikes and COLR layers keep their own paths and never reach this branch for strike glyphs.
-
-[[Return to contents]](#Contents)
-
-## rasterize_glyph
-```v
-fn (f &Face) rasterize_glyph(gid u16, em_px f64, sub_x i32, sub_y i32) raster.GlyphBitmap
-```
-
-rasterize_glyph renders one glyph at an integer pixel size.
-
-sub_x and sub_y snap the position to quarter-pixel bins, which is what stops animated text from shimmering as the pen lands on fractional coordinates. A non-default variation instance renders from the instanced outline; otherwise the stb fill draws the default.
-
-[[Return to contents]](#Contents)
-
-## box_only
-```v
-fn (f &Face) box_only(gid u16, em_px f64) raster.GlyphBitmap
-```
-
-box_only reports a glyph's ink box without rendering it.
-
-The bitmap it returns carries left, top, width and height and no coverage, which is everything a caller measuring an extent needs and nothing a caller drawing would want. This is the difference between measuring a line and drawing one: rasterize_glyph runs a scanline fill over the whole box and allocates a width*height buffer to do it, and a layout pass that wants to know how tall a line is throws all of that away. Asking for the box instead skips the fill, skips the allocation, and is what makes measuring a paragraph cheap enough to do for every candidate width.
-
-The numbers are the same ones rasterize_glyph would report, and provably so rather than approximately: stbtt_GetGlyphBitmapBox is defined in the header as a call to the subpixel form with a shift of zero (stb_truetype.h:2739), which is the shift this engine's own no-subpixel path passes. A non-default variation instance measures the instanced outline instead, so instanced composites measure varied; CBDT/sbix/COLR callers keep their own boxes.
 
 [[Return to contents]](#Contents)
 
@@ -7615,6 +7635,43 @@ KernChainPair is one adjacent pair's chaining adjustment: the SinglePos placemen
 
 [[Return to contents]](#Contents)
 
+## KernPair
+```v
+struct KernPair {
+pub:
+	left  u16
+	right u16
+	value i16
+}
+```
+
+KernPair is one legacy kerning pair: tighten left's advance by value design units when right follows it. Value is signed: negative closes the pair up, positive opens it.
+
+[[Return to contents]](#Contents)
+
+## KernTable
+```v
+struct KernTable {
+pub mut:
+	pairs []KernPair
+}
+```
+
+KernTable is a parsed legacy `kern` table, reduced to its usable pairs.
+
+pairs holds every horizontal format-0 pair of every accepted subtable, deduplicated keeping the first occurrence and sorted by (left, right), so lookup is a binary search. Duplicates across subtables are pathological — a font writes one value per pair — and first-wins keeps the answer deterministic whichever subtable a second one repeats.
+
+[[Return to contents]](#Contents)
+
+## offset_for
+```v
+fn (t &KernTable) offset_for(left u16, right u16) ?int
+```
+
+offset_for answers the legacy adjustment for one pair of glyph ids, in design units: negative tightens, positive opens. None means the table names no rule for this pair, which is the common case — most pairs are unkerned — and the caller leaves the advance alone rather than inventing a value for it.
+
+[[Return to contents]](#Contents)
+
 ## Ligatable
 ```v
 struct Ligatable {
@@ -8718,4 +8775,4 @@ Both offsets are from the start of the subtable rather than from the record, whi
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 7 Dec 2026 22:38:12
+#### Powered by vdoc. Generated on: 12 Dec 2026 21:46:41

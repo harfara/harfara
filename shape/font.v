@@ -8,9 +8,7 @@ import harfara.raster
 //
 // The pipeline is: normalization -> Unicode itemisation -> bidirectional
 // reordering -> OpenType shaping -> font fallback -> line layout -> rasterize ->
-// draw. Everything is V except the outline rasteriser, which reuses the
-// public-domain stb_truetype header that already ships inside V's own thirdparty
-// tree, so importing this module adds no new external dependency.
+// draw. Everything is V, so importing this module adds no new external dependency.
 //
 // This list said "glyph atlas" where it now says "rasterize", and the difference is a decision rather than
 // a rewording. An atlas is a GPU texture with a shelf packer, which is a display backend's concern and not
@@ -595,8 +593,8 @@ pub fn (f &Font) underline_position(em_px f64) f64 {
 // relative to the pen on the baseline.
 //
 // sub_x and sub_y are the subpixel offset of the pen, in **quarters of a pixel**: four is one whole
-// pixel, and a whole pixel or more shifts the ink as far as it says. They are quarters rather than the
-// sixtieths stb_truetype itself takes because the rasteriser behind this counts a pixel in quarters,
+// pixel, and a whole pixel or more shifts the ink as far as it says. They are quarters rather than
+// sixtieths because the rasteriser behind this counts a pixel in quarters,
 // which keeps a glyph's cache key to four positions per pixel instead of sixty-four.
 //
 // Passing sixtieths here is the mistake worth naming, because it is the other convention and the

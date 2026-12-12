@@ -8,10 +8,10 @@ import harfara.font
 // numbers out of the result and throw the pixels away. That is a large cost to pay for an extent, and
 // removing it is only safe if the two paths really do report the same box.
 //
-// That is asserted here rather than argued in a comment. The argument would be one step from the header's
-// own definition — stbtt_GetGlyphBitmapBox is a call to the subpixel form with a shift of zero, at
-// stb_truetype.h:2739 — and a future stb_truetype that changed it would fail silently. This test is what
-// would notice.
+// That is asserted here rather than argued in a comment. The argument would be that the box comes from
+// the same flattened polygons the fill walks: box_only and rasterize_glyph share the outline walk,
+// so they agree by construction rather than by two implementations kept in step. A change to either
+// walk that broke the sharing would fail here, which is what this test is for.
 //
 // The sweep is over every glyph the font has rather than over a sample, so a font with an outline that
 // reaches outside the usual box in either direction is covered rather than missed.

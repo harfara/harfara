@@ -184,8 +184,8 @@ fn test_cff_outline_is_deterministic() {
 	}
 }
 
-// Rasterization goes through stb_truetype — the existing curve path, which
-// reads CFF itself — so a CFF 'A' inks, its box agrees with its ink the way
+// Rasterization goes through the in-tree backend — the CFF outline this reader
+// produces, flattened and filled here — so a CFF 'A' inks, its box agrees with its ink the way
 // the glyf sweep demands, a space is empty and .notdef is drawn.
 fn test_cff_rasterize_smoke() {
 	f := cff_test_font() or { return }

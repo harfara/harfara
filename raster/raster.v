@@ -9,10 +9,10 @@ module raster
 // live as methods on font.Face, because this compiler defines methods only in
 // the type's own module, and this module owns the data they trade in.
 //
-// Today the only engine behind the contract is unhinted stb_truetype. Hinting
-// (a TrueType interpreter plus an auto-hinter fallback) and color (COLR/CPAL,
-// CBDT/sbix) land here as engines behind the same two calls, verified per
-// glyph the way the ink leg verifies stb now.
+// Engines behind the contract today are the default outline backend (glyf and CFF1),
+// CFF2, and instanced outlines. Hinting (a TrueType interpreter plus an auto-hinter
+// fallback) and color (COLR/CPAL, CBDT/sbix) land here as engines behind the same
+// two calls, verified per glyph the way the ink leg verifies the default backend now.
 
 // GlyphBitmap is a rasterised glyph in 8-bit coverage, with the ink box placed
 // relative to the pen position on the baseline.

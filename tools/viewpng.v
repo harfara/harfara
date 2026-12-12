@@ -5,11 +5,10 @@ module main
 // This started as a window inside the examples themselves, which is what the roadmap asks for and
 // what a text engine's examples want. It cannot be that, and the reason is worth recording because
 // it is not a question of effort: **a program that imports both `gg` and `harfara` does not build.**
-// The two each include `stb_truetype.h` with `STB_TRUETYPE_IMPLEMENTATION` into V's single generated
+// The two used to each include `stb_truetype.h` with `STB_TRUETYPE_IMPLEMENTATION` into V's single generated
 // C translation unit, and C forbids two definitions of the same identifier in one unit whatever their
-// linkage — 453 errors, `redefinition of 'stbtt__buf_get8'` and its neighbours. `stbtt.c.v` says
-// `STBTT_STATIC` is what stops that; it stops duplicate symbols at *link* time, which is what it
-// guarded against when V emitted one translation unit per module. There is only one now.
+// linkage — 453 errors, `redefinition of 'stbtt__buf_get8'` and its neighbours. HarfAra no longer vendors
+// stb_truetype at all, so that collision cannot happen anymore; what keeps the viewer separate is the rest:
 //
 // So the viewer is a separate program that knows nothing about text. That is also the better
 // arrangement for the usual reasons: one dependency instead of nine, it opens any PNG rather than one
