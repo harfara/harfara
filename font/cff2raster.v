@@ -4,8 +4,8 @@ import math
 import harfara.raster
 
 // CFF2 raster backend: default-instance outlines through the interpreter,
-// flattened and filled in-tree. stb_truetype parses CFF1 but not CFF2, so a
-// CFF2 face has no stb path; this file is that path.
+// flattened and filled in-tree. CFF2 has no other path in this tree; glyf
+// and CFF1 have their own backend in font/glyph_raster.v.
 //
 // A glyph draws its CharString at the default instance (non-default
 // instancing blends the same outline against the VarStore and is a separate

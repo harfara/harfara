@@ -20,7 +20,7 @@ carrier or oracle, *removed* will not land.
 | Full Glyphs.app parity | partial | Published v3 subset works, pinned to glyphsLib fixtures; Glyphs.app itself unavailable, so real-world byte parity is not claimed | none | [ROADMAP](../ROADMAP.md#limits-and-blockers-precisely) |
 | Nanoemoji (Skia, 8 px) | partial | 0.16.0 installed and run: byte-identical single-layer COLR/CPAL, two-layer tree parity, 80 px oracle; PaintTranslate format 14, Skia and 8 px pixel equality are not claimed | none | [ROADMAP](../ROADMAP.md#limits-and-blockers-precisely) |
 | CID-keyed CFF corpus coverage | implemented, synthetic carrier | Rebuild/merge pinned with fontTools on a carrier generated from OFL SourceSans3; no independent OFL CID face exists, so corpus coverage is not claimed | none | [ROADMAP](../ROADMAP.md#limits-and-blockers-precisely) |
-| WASM | blocked by toolchain | V `a2ef86b -b wasm` cannot compile the module (`os.read_bytes`, `time.sys_mono_now`, `stbtt_*`, `free` have no wasm definitions) | pure probes run under V's runtime and Node (`tools/wasm_check.v`, `testdata/blocked.txt`) | [ROADMAP](../ROADMAP.md#limits-and-blockers-precisely) |
+| WASM | blocked by toolchain | V `a2ef86b -b wasm` cannot compile the module (`os.read_bytes`, `time.sys_mono_now`, `free` have no wasm definitions) | pure probes run under V's runtime and Node (`tools/wasm_check.v`, `testdata/blocked.txt`) | [ROADMAP](../ROADMAP.md#limits-and-blockers-precisely) |
 | Authoring beyond the narrow path | narrow by choice | `tools/buildfont.v` builds static single-master fonts; no interpolation, composites, hinting or OS/2/post/GDEF | none | [ROADMAP](../ROADMAP.md#limits-and-blockers-precisely) |
 
 ## Refused by design
