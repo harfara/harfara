@@ -133,3 +133,41 @@ fn test_glyf_gid_past_the_font_is_refused() {
 	}
 	assert false, 'gid 60000 answered an outline'
 }
+
+// glyf_short_loca_face builds a two-glyph TrueType face whose short loca
+// crosses the 64 KiB boundary: gid 0 starts at byte 65536, gid 1 is empty.
+// The glyph at 65536 is a header-only empty glyph carrying a distinctive box,
+// so a reader that drops bit 15 of the loca entry lands on the zero header at
+// offset 0 and answers the wrong box instead of the right one.
+fn glyf_short_loca_face() &shape.Font {
+	mut glyf := []u8{len: 65536}
+	// numberOfContours 0, then xMin -1, yMin -2, xMax 3, yMax 4 as i16.
+	glyf << [u8(0), 0, 0xff, 0xff, 0xff, 0xfe, 0, 3, 0, 4]
+	head := font.build_head(1000, [-1, -2, 3, 4]!, false) or {
+		panic('short-loca head refused: ${err}')
+	}
+	maxp := font.build_maxp(2) or { panic('two-glyph maxp refused: ${err}') }
+	hhea := font.build_hhea(800, -200, 0, 2) or { panic('two-metric hhea refused: ${err}') }
+	mut b := font.new_builder(font.sfnt_version_truetype)
+	b.set('head', head) or { panic('head set refused: ${err}') }
+	b.set('maxp', maxp) or { panic('maxp set refused: ${err}') }
+	b.set('hhea', hhea) or { panic('hhea set refused: ${err}') }
+	b.set('glyf', glyf) or { panic('glyf set refused: ${err}') }
+	b.set('loca', [u8(0x80), 0x00, 0x80, 0x01, 0x80, 0x01]) or {
+		panic('short loca set refused: ${err}')
+	}
+	built := b.build() or { panic('short-loca font would not build: ${err}') }
+	return shape.load_font_bytes(built) or { panic('short-loca font would not load: ${err}') }
+}
+
+// A short loca entry counts two-byte units in a u16, so 0x8000 is byte 65536.
+// Computing the byte offset inside the u16 wraps that entry to zero and makes
+// the reader resolve an unrelated glyph; these entries sit on the boundary.
+fn test_glyf_short_loca_above_64k() {
+	f := glyf_short_loca_face()
+	o := f.face.glyph_outline(0) or { panic('gid 0 must outline: ${err}') }
+	assert o.n_points() == 0, 'the header-only glyph has no points, got ${o.n_points()}'
+	assert o.x_min == -1 && o.y_min == -2 && o.x_max == 3 && o.y_max == 4, 'gid 0 box is (-1, -2, 3, 4), got (${o.x_min}, ${o.y_min}, ${o.x_max}, ${o.y_max})'
+	empty := f.face.glyph_outline(1) or { panic('gid 1 must be empty, not an error: ${err}') }
+	assert empty.n_points() == 0, 'gid 1 is an empty glyph, got ${empty.n_points()} points'
+}

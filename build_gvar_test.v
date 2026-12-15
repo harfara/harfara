@@ -299,6 +299,104 @@ fn test_bgvar_refusals() {
 	}
 }
 
+// bgvar_many_points_glyph is a simple glyph with one contour of 2000 on-curve
+// points, x = 10,20,...,20000 and y = 0, stored as repeated flag runs plus one
+// byte per x delta.
+fn bgvar_many_points_glyph() []u8 {
+	mut g := []u8{}
+	g << [u8(0), 1] // numberOfContours 1
+	g << [u8(0), 10, 0, 0] // xMin 10, yMin
+	g << [u8(0x4e), 0x20, 0, 0] // xMax 20000, yMax 0
+	g << [u8(0x07), 0xcf] // endPtsOfContours: the single contour ends at 1999
+	g << [u8(0), 0] // instructionLength
+	for _ in 0 .. 7 {
+		g << [u8(0x3b), 0xff] // on-curve, x short+positive, y same; 255 repeats
+	}
+	g << [u8(0x3b), 0xcf] // the last 208 flags
+	for _ in 0 .. 2000 {
+		g << u8(10) // x deltas, all +10
+	}
+	return g
+}
+
+// bgvar_composite_glyph repeats gid 1 `times` times at no offset: a few
+// hundred bytes of component records that flatten to times*2000 points when
+// instanced.
+fn bgvar_composite_glyph(times int) []u8 {
+	mut g := []u8{}
+	g << [u8(0xff), 0xff] // numberOfContours -1
+	g << [u8(0), 0, 0, 0, 0, 0, 0, 0] // bbox
+	for i in 0 .. times {
+		flags := if i == times - 1 { u16(0x0002) } else { u16(0x0022) }
+		g << [u8(flags >> 8), u8(flags & 0xff), 0, 1] // args are xy, component gid 1
+		g << [u8(0), 0] // dx, dy
+	}
+	return g
+}
+
+// bgvar_composite_font assembles the short-loca face for the loca promotion:
+// gid 1 is the 2000-point contour and gids 2..4 each repeat it 30 times, so
+// the stored glyf is a few KiB while the instanced one is three 60000-point
+// outlines, well past a short loca's 131070 bytes.
+fn bgvar_composite_font() []u8 {
+	head := font.build_head(1000, [0, 0, 1000, 1000]!, false) or { panic('head: ${err.msg()}') }
+	maxp := font.build_maxp(5) or { panic('maxp: ${err.msg()}') }
+	hhea := font.build_hhea(800, -200, 0, 5) or { panic('hhea: ${err.msg()}') }
+	hmtx := font.build_hmtx([u16(500), 500, 500, 500, 500], [i16(0), 0, 0, 0, 0], 5) or {
+		panic('hmtx: ${err.msg()}')
+	}
+	mut glyf := []u8{len: 10} // empty .notdef
+	mut offs := [0, 10]
+	glyf << bgvar_many_points_glyph()
+	offs << glyf.len
+	for _ in 0 .. 3 {
+		glyf << bgvar_composite_glyph(30)
+		offs << glyf.len
+	}
+	mut loca := []u8{}
+	for off in offs {
+		assert off % 2 == 0, 'short loca needs even offsets, got ${off}'
+		half := off / 2
+		loca << u8(half >> 8)
+		loca << u8(half)
+	}
+	mut b := font.new_builder(font.sfnt_version_truetype)
+	b.set('head', head) or { panic('set head: ${err.msg()}') }
+	b.set('maxp', maxp) or { panic('set maxp: ${err.msg()}') }
+	b.set('hhea', hhea) or { panic('set hhea: ${err.msg()}') }
+	b.set('hmtx', hmtx) or { panic('set hmtx: ${err.msg()}') }
+	b.set('glyf', glyf) or { panic('set glyf: ${err.msg()}') }
+	b.set('loca', loca) or { panic('set loca: ${err.msg()}') }
+	b.set('fvar', bgvar_fvar()) or { panic('set fvar: ${err.msg()}') }
+	return b.build() or { panic('build: ${err.msg()}') }
+}
+
+// The instanced glyf overflows a short loca, so the writer must promote the
+// output to 32-bit offsets and say so in head: a u16 entry would wrap and
+// send the reader to an unrelated outline. Every composite is read back at
+// its full flattened point count.
+fn test_bgvar_static_instance_short_loca_promotes() {
+	built := bgvar_composite_font()
+	inst := font.instantiate_static(built, [f64(700)]) or { panic('instance: ${err.msg()}') }
+	sfnt := font.parse_sfnt(inst) or { panic('parse static: ${err.msg()}') }
+	glyf := sfnt.table_data(font.tag_glyf)
+	loca := sfnt.table_data(font.tag_loca)
+	long := bgvar_be16(sfnt.table_data(font.tag_head), 50) == 1
+	assert long, 'the promoted loca is not flagged long in head'
+	for gid in [2, 3, 4] {
+		start, stop := font.var_loca_range(loca, glyf.len, gid, true) or {
+			panic('gid ${gid} loca: ${err.msg()}')
+		}
+		xs, _, ends := font.var_read_glyph_points(glyf, start, stop) or {
+			panic('gid ${gid} points: ${err.msg()}')
+		}
+		assert xs.len == 60000, 'gid ${gid} flattens to 60000 points, got ${xs.len}'
+		assert ends.len == 30 && ends[29] == 59999, 'gid ${gid} ends at 59999 in 30 contours, got ${ends.len} ends'
+	}
+	last := bgvar_be32(loca, 5 * 4) // the last of the six entries
+	assert int(last) == glyf.len, 'the last loca entry names the end of glyf, got ${last} of ${glyf.len}'
+}
+
 fn test_bgvar_break_fix() {
 	gvar := bgvar_gvar()
 

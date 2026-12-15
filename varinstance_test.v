@@ -392,6 +392,27 @@ fn test_varinstance_coords_stick() {
 	}
 }
 
+// A short loca entry counts two-byte units in a u16, so 0x8000 is byte 65536
+// and 0xffff is the largest offset, 131070. Widening after doubling wraps
+// every entry at or above 0x8000 back to the start of glyf; these pins sit on
+// both edges.
+fn test_varinstance_short_loca_above_64k() {
+	loca := [u8(0x80), 0x00, 0x80, 0x01, 0x80, 0x01]
+	start, stop := font.var_loca_range(loca, 131072, 0, false) or {
+		panic('a short loca above 64k must parse: ${err}')
+	}
+	assert start == 65536 && stop == 65538, 'gid 0 spans 65536..65538, got ${start}..${stop}'
+	start1, stop1 := font.var_loca_range(loca, 131072, 1, false) or {
+		panic('an empty short loca entry must parse: ${err}')
+	}
+	assert start1 == 65538 && stop1 == 65538, 'gid 1 is empty at 65538, got ${start1}..${stop1}'
+	last := [u8(0), 0, 0xff, 0xff]
+	start2, stop2 := font.var_loca_range(last, 131070, 0, false) or {
+		panic('the largest short loca entry must parse: ${err}')
+	}
+	assert start2 == 0 && stop2 == 131070, '0xffff is 131070, got ${start2}..${stop2}'
+}
+
 // The fixed-point arithmetic contract, pinned beside FreeType integer
 // behavior: MulFix and DivFix round half away from zero on the magnitude,
 // fixed_to_int rounds half up, and scalar_fixed carries the same rounding
