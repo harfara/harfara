@@ -7,8 +7,9 @@ module main
 //
 // Usage:
 //	v run tools/run.v <file.v>
-//	v run tools/run.v examples/hello/main.v
 //	v run tools/run.v tools/fontdump.v --  C:/Windows/Fonts/segoeui.ttf
+// (The runnable programs this used to demonstrate with lived under examples/;
+// they moved to harfara/examples.)
 //
 // Everything after a bare `--` is passed to the program. The separator is needed because the arguments a
 // program takes and the options this script takes both start with a dash, and guessing which is which from

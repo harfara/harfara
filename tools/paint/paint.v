@@ -1,7 +1,7 @@
 // The drawing half of a program that wants to look at text: a grey canvas, glyphs, a PNG, and the two
 // ways a V string can be turned into characters.
 //
-// This is the module form. Each example under examples/ keeps its own byte-identical copy of this file
+// This is the module form. Each program in harfara/examples keeps its own byte-identical copy of this file
 // rather than importing this one, because a V program cannot import a module that is not on its module
 // path and making every example depend on a sibling directory to save two hundred lines of zlib is a
 // worse trade than the two hundred lines. The tools in tools/ are run from the repository root, where a

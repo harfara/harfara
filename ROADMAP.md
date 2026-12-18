@@ -40,7 +40,7 @@ neuters the mechanism and watches the test fail, and one reviewed commit.
 | Validation (11 stable-code checks) | `validate_test` (the gallery editor test moved with the gallery to harfara/examples) |
 | Cursive attachment wired, Graphite reader + narrow pass | `cursive_test`, `graphite_test` |
 | Caller-owned cache/atlas generics, modularity ratchet, profiler + perf fixes | Phase 10–12 suites |
-| Provider lookup, inspection API, 12 corpus-only examples | `match_test`, `inspect_test`, `examples/` |
+| Provider lookup, inspection API | `match_test`, `inspect_test` (runnable examples now in harfara/examples) |
 
 ## Conformance floors
 
