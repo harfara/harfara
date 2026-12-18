@@ -1,5 +1,5 @@
 // Pure-V brotli encoder, vendored from V 0.5.2 `x/compress/brotli/encoder.v`
-// and `lz.v`. Both import only `hash.huffman`, so this half of the codec needs
+// and `lz.v`. Both import only `compress.huffman`, so this half of the codec needs
 // no C library — which is why the WOFF2 writer can use it in this tree while
 // upstream's `compressor.v` (which wraps native C brotli) cannot.
 //
@@ -7,7 +7,7 @@
 // native-C fast path removed; everything above it is upstream verbatim.
 module brotli
 
-import hash.huffman
+import compress.huffman
 
 fn write_window_bits(mut w BitWriter, window_size int, large_window bool) {
 	if window_size == 16 && !large_window {
