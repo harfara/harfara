@@ -36,7 +36,15 @@
 # workflow fetches one pinned commit (V_PIN below, the toolchain this tree is developed and tested
 # with) and builds it, using each platform's own bootstrap: make on Linux and macOS, makev.bat
 # on Windows, which is what V's own continuous integration does on its Windows runners.
-# Bump V_PIN deliberately: change it, and re-run the suite against the new compiler before merging.
+#
+# The bootstrap needs VC_PIN too. V's bootstrap is a C snapshot of the compiler kept in vlang/vc,
+# and the makefiles pull the newest snapshot by default. Measured on 2026-12-18: the newest snapshot
+# is generated from a newer V than V_PIN and rejects V_PIN's own source ("a function that is not
+# `@[unsafe]` cannot return a null &T"), so the build fails before harfara is compiled. VC_PIN is the
+# snapshot vlang/vc generated from V_PIN itself (its commit message names V_PIN), fetched and built
+# with `local=1` / `--local` so the makefile uses it instead of pulling.
+# Bump V_PIN and VC_PIN together, deliberately, and re-run the suite against the new compiler before
+# merging.
 #
 # What a red run means is not always a defect: a test that needs a font only Windows ships skips itself and
 # prints why, and tools/run_tests.v counts those skips and names every file in which every test skipped. A
@@ -60,6 +68,8 @@ env:
   # The V commit this tree is developed and tested with (V 0.5.3, 114c818). GitHub serves a
   # shallow fetch of an exact commit, so each job below fetches only this one.
   V_PIN: 114c818b725ecd5bd66d8ed104749857e51d7bb9
+  # The vlang/vc bootstrap snapshot generated from V_PIN (see the comment above).
+  VC_PIN: 81510d4cf2b63e10ae1862b0e6f23a29b126eb9f
 
 jobs:
   suite:
@@ -99,7 +109,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          make -C "$src" -j2
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q FETCH_HEAD
+          make -C "$src" -j2 local=1
           echo "$src" >> "$GITHUB_PATH"
 
       - name: Install V (Windows)
@@ -110,8 +124,12 @@ jobs:
           git -C %RUNNER_TEMP%\vsrc remote add origin https://github.com/vlang/v
           git -C %RUNNER_TEMP%\vsrc fetch --depth 1 origin %V_PIN%
           git -C %RUNNER_TEMP%\vsrc checkout -q FETCH_HEAD
+          git init -q %RUNNER_TEMP%\vsrc\vc
+          git -C %RUNNER_TEMP%\vsrc\vc remote add origin https://github.com/vlang/vc
+          git -C %RUNNER_TEMP%\vsrc\vc fetch --depth 1 origin %VC_PIN%
+          git -C %RUNNER_TEMP%\vsrc\vc checkout -q FETCH_HEAD
           pushd %RUNNER_TEMP%\vsrc
-          call makev.bat
+          call makev.bat --local
           echo %RUNNER_TEMP%\vsrc>>"%GITHUB_PATH%"
 
       - name: v version
@@ -159,7 +177,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          make -C "$src" -j2
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q FETCH_HEAD
+          make -C "$src" -j2 local=1
           echo "$src" >> "$GITHUB_PATH"
 
       # The Pango leg dlopens these; the runner image usually has them, and the install makes
@@ -253,7 +275,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          make -C "$src" -j2
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q FETCH_HEAD
+          make -C "$src" -j2 local=1
           echo "$src" >> "$GITHUB_PATH"
 
       # The Pango leg needs its system libraries, like the difftest job:
@@ -331,7 +357,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          make -C "$src" -j2
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q FETCH_HEAD
+          make -C "$src" -j2 local=1
           echo "$src" >> "$GITHUB_PATH"
 
       - name: Regenerate and warn on drift
