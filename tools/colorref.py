@@ -82,27 +82,32 @@ COLR_GLYPH_FORMATS = {
     'base7': {'format': 11, 'glyph': 'base5'},
 }
 
-# stb-derived coverages at 8px (width, height, left, top, row-major hex).
+# Pure-V coverages at 8px (width, height, left, top, row-major hex),
+# rendered by the in-tree backend for the same squares stb measured
+# before. The twin takes coverage as an input texture; the paint math
+# below is independent of where the coverage came from.
 COVERAGE = {
-    'g10': (4, 4, 0, 4, '3333330affffff33ffffff33ffffff33'),
-    'g11': (4, 4, -3, 4, '29333314ccffff66ccffff66ccffff66'),
-    'g12': (7, 7, 0, 7, '66666666666629' + 'ffffffffffff66' * 6),
+    'g10': (4, 4, 0, 4, '40404010ffffff40ffffff40ffffff40'),
+    'g11': (4, 4, -3, 4, '30404020bfffff80bfffff80bfffff80'),
+    'g12': (7, 7, 0, 7, '80808080808040ffffffffffff80ffffffffffff80ffffffffffff80ffffffffffff80ffffffffffff80ffffffffffff80'),
 }
 PALETTE = {'red': (255, 0, 0, 255), 'green': (0, 255, 0, 255)}
 
 # The pinned source-over results (width, height, left, top, RGBA hex).
 PIXELS = {
     'base5': (7, 4, 0, 4,
-              'ff000033ff000033ff0000332cd5003100ff003300ff003300ff0014'
-              'ff0000ffff0000ffff0000ff0cf300d600ff00ff00ff00ff00ff0066'
-              'ff0000ffff0000ffff0000ff0cf300d600ff00ff00ff00ff00ff0066'
-              'ff0000ffff0000ffff0000ff0cf300d600ff00ff00ff00ff00ff0066'),
+              'ff000040ff000040ff00004036c9003d00ff004000ff004000ff0020ff0000ff'
+              'ff0000ffff0000ff14eb00cf00ff00ff00ff00ff00ff0080ff0000ffff0000ff'
+              'ff0000ff14eb00cf00ff00ff00ff00ff00ff0080ff0000ffff0000ffff0000ff'
+              '14eb00cf00ff00ff00ff00ff00ff0080',),
     'base7': (7, 7, 0, 7,
-              'ff000066ff000066ff000066ff000066ff000066ff000066ff000029ff0000ffff0000ffff0000ffff0000ffff0000ff'
-              'ff0000ffff000066ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff0000ffff0000ffff0000ff'
-              'ff0000ffff0000ffff0000ffff000066ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff0000ff'
-              'ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff'
-              'ff000066'),
+              'ff000080ff000080ff000080ff000080ff000080ff000080ff000040ff0000ff'
+              'ff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ff'
+              'ff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ff'
+              'ff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ff'
+              'ff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ff'
+              'ff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff'
+              'ff000080',)
 }
 
 

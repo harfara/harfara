@@ -31,5 +31,5 @@ An empty glyph reports an empty box and no coverage rather than an error;
 not alpha over a background — compositing stays the caller's, usually a
 max() over the destination the way the differential harness reads it.
 `render_text` in `harfara.easy` does the whole line: layout, one rasterize
-per glyph, and the placement math above. Pinned by `stbtt_test.v` beside
+per glyph, and the placement math above. Pinned by `box_agreement_test.v` beside
 FreeType and Pillow.

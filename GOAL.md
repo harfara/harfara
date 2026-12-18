@@ -4,7 +4,7 @@ One library that does the whole text job — load, shape, lay out, rasterize,
 inspect, subset — where each job is a separate part with its own API, its own
 conformance baseline, and its own reason to exist. A caller uses one part or
 all of them; nothing is pulled in by accident. It replaces HarfBuzz,
-FreeType, Pango, fontconfig, fontstash and stb_truetype per part, on Windows, Linux and macOS, with
+FreeType, Pango, fontconfig and fontstash per part, on Windows, Linux and macOS, with
 answers as good and throughput measured better — or the claim is not made.
 
 That sentence is the architecture. "Replacement" is claimed per part, against
@@ -26,7 +26,7 @@ writer/renderer. The `Font`/`FontSet`/`Glyph` wrappers and layout live in `shape
 | `harfara.brotli` | brotli's decoder and encoder | Pure-V vendored subset in-tree: decoder with streaming callback plus a quality-5 LZ77 driver; WOFF2 read/write use it, nothing else imports it. |
 | `harfara.shape` | HarfBuzz core | Normalization, bidi, joining, `Context`, `Font`/`FontSet`/`Glyph`, `inspect.v`, case mapping. GSUB/GPOS application runs on font types in `font/`; orchestration taking font types as arguments lives here. |
 | `harfara.layout` | Pango's layout math | Line breaking, wrapping, measuring, vertical columns. Align/justify landed opt-in in 7.4 (kashida tatweels for uniform Arabic, spaces elsewhere); hyphenation (7.5), wrap modes/ellipsize/tabs (8.4) and log attrs (8.2) landed. |
-| `harfara.raster` | FreeType's rendering side, fontstash/stb_truetype coverage | `GlyphBitmap` behind the box-and-fill contract `box_only`/`render_into` define; hinted engine, color, synth/LCD and stroking landed (7.7/8.5/8.6). Packing, quantize/gamma/blur and quads live in `raster/pack.v`, `raster/quantize.v`, `layout/iterator.v` as caller-owned generics with no FONS types. The box and fill calls stay methods on `font.Face` because methods live in the type's own module, so `font` imports the leaf `raster` for the data they trade in. |
+| `harfara.raster` | FreeType's rendering side, fontstash coverage | `GlyphBitmap` behind the box-and-fill contract `box_only`/`render_into` define; hinted engine, color, synth/LCD and stroking landed (7.7/8.5/8.6). Packing, quantize/gamma/blur and quads live in `raster/pack.v`, `raster/quantize.v`, `layout/iterator.v` as caller-owned generics with no FONS types. The box and fill calls stay methods on `font.Face` because methods live in the type's own module, so `font` imports the leaf `raster` for the data they trade in. |
 | `harfara.inspect` | fontTools introspection (read side) | The inspection API on `shape.Font` in `shape/inspect.v`, not a separate part: eighteen `Font` methods, and a thin `inspect/` of free functions would cycle `shape` → `inspect` → `shape` through the return type. |
 | `harfara.subset` | fontTools subsetter | `subset/` behind `subset_font(font, seed)` with `tools/subset.v` as the CLI;
 glyf, CFF and CFF2 rebuilds landed (verbatim keep), CID-keyed CFF through its

@@ -4,17 +4,18 @@ import math
 import harfara.raster
 
 // CFF2 raster backend: default-instance outlines through the interpreter,
-// flattened and filled in-tree. stb_truetype parses CFF1 but not CFF2, so a
-// CFF2 face has no stb path; this file is that path.
+// flattened and filled in-tree. CFF2 has no other path in this tree; glyf
+// and CFF1 have their own backend in font/glyph_raster.v.
 //
 // A glyph draws its CharString at the default instance (non-default
 // instancing blends the same outline against the VarStore and is a separate
 // slice), scales it to pixels with the caller's subpixel shift, flattens the
-// cubics, and fills with the same 4x4-supersampled even-odd rule the
-// instanced gvar raster uses. Even-odd rather than nonzero: every corpus
-// contour agrees under both rules, and the pins below would catch a glyph
-// that does not. The box is the floor/ceil of the flattened polygons in the
-// same left/top convention box_only uses, so measuring and drawing agree.
+// cubics, and fills with the same 4x4-supersampled nonzero-winding rule
+// stb_truetype and FreeType fill by, so overlapping contours ink the way
+// both references do. Pixels the samples all miss but an edge touches count
+// one hit, so subpixel slivers never vanish the way a pure grid lets them. The box is the floor/ceil of the flattened polygons
+// in the same left/top convention box_only uses, so measuring and drawing
+// agree.
 
 // Cff2Point is one flattened pixel-space point of a CFF2 outline.
 struct Cff2Point {
@@ -185,9 +186,9 @@ struct Cff2Edge {
 }
 
 // cff2_flatten_edges converts flattened polygons to one flat edge array.
-// Contours under three points draw nothing under the even-odd rule, so they
-// are dropped here rather than skipped per sample. Edge direction is
-// irrelevant to the crossing test, so edges run contour order as walked.
+// Contours under three points draw nothing under the winding rule, so they
+// are dropped here rather than skipped per sample. Edge direction is the
+// winding the fill counts, so edges run contour order as walked.
 fn cff2_flatten_edges(polys [][]Cff2Point) []Cff2Edge {
 	mut out := []Cff2Edge{}
 	for poly in polys {
@@ -208,32 +209,107 @@ fn cff2_flatten_edges(polys [][]Cff2Point) []Cff2Edge {
 	return out
 }
 
-// cff2_even_odd answers whether a sample sits inside the flattened outline:
-// a ray to the right crosses an odd number of edges. The same rule the
-// instanced gvar fill uses. Edges arrive flat so the walk is one array with
-// no per-polygon loop and no nested indexing per sample; the crossing test
-// keeps the operand order the nested walk used, so a sample sitting exactly
-// on an edge rounds identically.
-fn cff2_even_odd(x f64, y f64, edges []Cff2Edge) bool {
-	mut inside := false
+// cff2_winding answers whether a sample sits inside the flattened outline:
+// a ray to the right counts signed edge crossings, up-edges against
+// down-edges, and a nonzero winding is ink. The same rule stb_truetype and
+// FreeType fill by, so this backend agrees with both on overlapping
+// contours. The crossing test keeps the operand order the nested walk used,
+// so a sample sitting exactly on an edge rounds the way it always has; only
+// the aggregation changed, from a parity toggle to a winding sum. Contours
+// whose winding never exceeds one in magnitude fill exactly as before.
+fn cff2_winding(x f64, y f64, edges []Cff2Edge) bool {
+	mut w := 0
 	for e in edges {
 		if (e.y2 > y) != (e.y1 > y) && x < (e.x1 - e.x2) * (y - e.y2) / (e.y1 - e.y2) + e.x2 {
-			inside = !inside
+			if e.y2 > e.y1 {
+				w++
+			} else {
+				w--
+			}
 		}
 	}
-	return inside
+	return w != 0
 }
 
 // cff2_sample_offsets is the 4x4 subpixel grid, computed once instead of
 // per sample per pixel.
 const cff2_sample_offsets = [0.125, 0.375, 0.625, 0.875]
 
+// lb_clip clips the Liang-Barsky interval against one half-plane: the
+// segment enters at q/p when p is negative and leaves when p is positive.
+// A negative denominator with a negative numerator, or a zero denominator
+// with a negative numerator, misses the square outright. Answers whether
+// anything survives plus the narrowed interval.
+fn lb_clip(p f64, q f64, t0 f64, t1 f64) (bool, f64, f64) {
+	mut lo := t0
+	mut hi := t1
+	if p < 0.0 {
+		r := q / p
+		if r > hi {
+			return false, lo, hi
+		}
+		if r > lo {
+			lo = r
+		}
+	} else if p > 0.0 {
+		r := q / p
+		if r < lo {
+			return false, lo, hi
+		}
+		if r < hi {
+			hi = r
+		}
+	} else if q < 0.0 {
+		return false, lo, hi
+	}
+	return true, lo, hi
+}
+
+// edge_touches_pixel answers whether the segment passes through the unit
+// square at (bx, by): an endpoint inside, or a proper crossing (the clip
+// accepts). A touched pixel always carries some ink under analytic coverage,
+// so promoting it to one hit matches the references; without this a sliver
+// thinner than the sample grid vanishes entirely, which is how a row of
+// real ink went missing.
+fn edge_touches_pixel(e Cff2Edge, bx f64, by f64) bool {
+	if e.x1 >= bx && e.x1 <= bx + 1.0 && e.y1 >= by && e.y1 <= by + 1.0 {
+		return true
+	}
+	if e.x2 >= bx && e.x2 <= bx + 1.0 && e.y2 >= by && e.y2 <= by + 1.0 {
+		return true
+	}
+	mut t0 := 0.0
+	mut t1 := 1.0
+	dx := e.x2 - e.x1
+	dy := e.y2 - e.y1
+	mut ok := true
+	ok, t0, t1 = lb_clip(-dx, e.x1 - bx, t0, t1)
+	if !ok {
+		return false
+	}
+	ok, t0, t1 = lb_clip(dx, bx + 1.0 - e.x1, t0, t1)
+	if !ok {
+		return false
+	}
+	ok, t0, t1 = lb_clip(-dy, e.y1 - by, t0, t1)
+	if !ok {
+		return false
+	}
+	ok, t0, t1 = lb_clip(dy, by + 1.0 - e.y1, t0, t1)
+	if !ok {
+		return false
+	}
+	return t0 <= t1
+}
+
 // cff2_fill_into fills the caller's w*h buffer from the flat edge array at
 // the shifted origin: buffer pixel (dx, dy) covers the square at
-// (ix0+dx, iy0+dy) plus the quarter-pixel sample grid. The single fill every
-// raster path shares, so box and bitmap never disagree on a pixel; the C
-// caller owns the buffer, so the writes are unchecked the way render_into
-// writes stb ink.
+// (ix0+dx, iy0+dy) plus the quarter-pixel sample grid. A pixel the samples
+// all miss but an edge touches is promoted to one hit: analytic coverage
+// never reports zero there, and the promotion is what keeps a subpixel
+// sliver from vanishing. The single fill every raster path shares, so box
+// and bitmap never disagree on a pixel; the C caller owns the buffer, so
+// the writes are unchecked the way render_into writes stb ink.
 fn cff2_fill_into(edges []Cff2Edge, ix0 int, iy0 int, out &u8, w int, h int) {
 	unsafe {
 		for dy in 0 .. h {
@@ -244,8 +320,20 @@ fn cff2_fill_into(edges []Cff2Edge, ix0 int, iy0 int, out &u8, w int, h int) {
 				for sy in 0 .. 4 {
 					py := by + cff2_sample_offsets[sy]
 					for sx in 0 .. 4 {
-						if cff2_even_odd(bx + cff2_sample_offsets[sx], py, edges) {
+						if cff2_winding(bx + cff2_sample_offsets[sx], py, edges) {
 							hit++
+						}
+					}
+				}
+				if hit == 0 {
+					for e in edges {
+						if (e.x1 < bx && e.x2 < bx) || (e.x1 > bx + 1.0 && e.x2 > bx + 1.0)
+							|| (e.y1 < by && e.y2 < by) || (e.y1 > by + 1.0 && e.y2 > by + 1.0) {
+							continue
+						}
+						if edge_touches_pixel(e, bx, by) {
+							hit = 1
+							break
 						}
 					}
 				}

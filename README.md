@@ -1,6 +1,6 @@
 # HarfAra
 
-HarfAra (*one who adorns letters*) is a complete font and text package in V — load, shape, lay out, rasterize, inspect and subset — where each job is a separate part with its own API and its own conformance baseline: it replaces FreeType, HarfBuzz, Pango, fontconfig, fontstash and stb_truetype per part, on Windows, Linux and macOS, with answers as good and throughput measured better — or the claim is not made.
+HarfAra (*one who adorns letters*) is a complete font and text package in V — load, shape, lay out, rasterize, inspect and subset — where each job is a separate part with its own API and its own conformance baseline: it replaces FreeType, HarfBuzz, Pango, fontconfig and fontstash per part, on Windows, Linux and macOS, with answers as good and throughput measured better — or the claim is not made.
 
 ## Project Status
 
@@ -28,7 +28,7 @@ v0.2.0 ([v.mod](v.mod)), checkpoint 2026-11-30 ([ROADMAP.md](ROADMAP.md)): every
 | `harfara.sources` | UFO/designspace source files | [API.md](API.md) (sources) |
 | `harfara.glyphs` | Glyphs.app v3 source files | [API.md](API.md) (Glyphs) |
 | `harfara.validate` | fontbakery (narrow subset) | [API.md](API.md) (validation) |
-| generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash + stb_truetype | [API.md](API.md) (generics) |
+| generic helpers (`raster/pack`, `raster/quantize`, `layout/iterator`, `providers/discovery`) | fontstash | [API.md](API.md) (generics) |
 | providers | fontconfig / Core Text / DirectWrite | [API.md](API.md) (providers, optional) |
 
 ## Quick Start
@@ -106,7 +106,7 @@ The pipeline is the one UAX #9 and the OpenType specification describe, in order
 | Substitute glyphs | OpenType GSUB | `font/gsub.v` |
 | Place combining marks | OpenType GPOS | `font/gpos.v` |
 | Order glyphs for drawing | UAX #9 | `layout/layout.v` |
-| Rasterize | | `font/stbtt.c.v` (glyf/CFF1), `font/cff2raster.v` (CFF2) |
+| Rasterize | | `font/glyph_raster.v` (glyf/CFF1), `font/cff2raster.v` (CFF2) |
 
 Character data is generated from the UCD into `ucd/ucd_*.v` (module `harfara.ucd`),
 so there are no runtime tables to load and no network access is needed to build.
@@ -812,7 +812,7 @@ font/gpos.v       OpenType positioning engine with GDEF; pair, single, mark,
                   cursive and contextual lookups live in gpos_pair.v,
                   gpos_single.v, gpos_mark.v, gpos_cursive.v, gpos_context.v
 font/kern.v       legacy `kern` table: format-0 ordered pairs, Microsoft variant
-font/stbtt.c.v    the stb_truetype rasteriser, vendored and public domain
+font/glyph_raster.v  the default raster backend (glyf/CFF1), pure V
 layout/layout.v   the pipeline
 layout/kern.v     pair kern, vertical kern, single positioning, legacy kern fallback
 layout/marks.v    mark placement: anchors plus chaining singles

@@ -109,7 +109,6 @@ fn test_face_metrics() {
 	face := font.new_face(data) or { panic(err) }
 	assert face.units_per_em > 0, 'unitsPerEm must be positive'
 	assert face.num_glyphs > 100, 'numGlyphs should be a real count'
-	assert face.stb_ok, 'stb_truetype failed to initialise'
 	assert face.vmetrics().ascent > 0, 'ascent must be positive'
 	assert face.vmetrics().descent < 0, 'descent must be negative'
 	assert face.line_height(16.0) > 16.0

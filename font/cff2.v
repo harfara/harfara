@@ -8,8 +8,7 @@ module font
 // interpreter hangs off, and the outline a glyph draws at an instance.
 //
 // The raster backend lives in font/cff2raster.v: it interprets the same
-// outlines and fills them in-tree, because stb_truetype parses CFF1 but not
-// CFF2. Refusals here are explicit rather than best-effort wherever a
+// outlines and fills them in-tree. Refusals here are explicit rather than best-effort wherever a
 // structure is not implemented.
 
 // Cff2Fd is one Font DICT of the FDArray: the Private DICT's byte range and

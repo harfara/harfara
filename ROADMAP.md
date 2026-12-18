@@ -26,7 +26,7 @@ neuters the mechanism and watches the test fail, and one reviewed commit.
 
 | Area | Evidence |
 | --- | --- |
-| sfnt/TTC, directory, cmap (incl. 13/14), metrics, boxes, raster | `font_test`, `stbtt_test` |
+| sfnt/TTC, directory, cmap (incl. 13/14), metrics, boxes, raster | `font_test`, `box_agreement_test` |
 | WOFF1 read, WOFF2 read + write (pure-V brotli decoder/encoder) | `woff_test`, `woff2_test`, `woff2write_test` |
 | Text round-trip: container + 11 parsed table overlays | `textfont_test` (30-font byte symmetry, fail-closed) |
 | UAX #15/#9/#14/#29, case, grapheme, line/wrap/break/hyphen stack | conformance floors below |
@@ -101,7 +101,7 @@ fontmake/AFDKO.
 | Nanoemoji | partial | 0.16.0 installed and run: byte-identical single-layer COLR/CPAL, two-layer tree parity, 80px rendering oracle. PaintTranslate format 14, Skia and 8px pixel equality are not claimed |
 | CFF2 variable | implemented, single-axis | Multi-axis stores and curve-count changes refuse with reasons |
 | Authoring | narrow tool | `tools/buildfont.v` builds static single-master fonts; no interpolation, composites, hinting or OS/2/post/GDEF |
-| WASM | blocked by toolchain | V `a2ef86b -b wasm` cannot compile the module (`os.read_bytes`, `time.sys_mono_now`, `stbtt_*`, `free` have no wasm definitions). Pure probes run under V's runtime and Node; see `tools/wasm_check.v` and `testdata/blocked.txt` |
+| WASM | blocked by toolchain | V `a2ef86b -b wasm` cannot compile the module (`os.read_bytes`, `time.sys_mono_now`, `free` have no wasm definitions). Pure probes run under V's runtime and Node; see `tools/wasm_check.v` and `testdata/blocked.txt` |
 | C ABI | removed | Pure-V decision: a second API, test and distribution surface paid no engine gain |
 
 ## Decisions that bind future work

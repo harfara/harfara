@@ -1,14 +1,10 @@
 module main
 
-// Checks that every file in this module is formatted, and refuses to lie about the two that cannot be.
+// Checks that every file in this module is formatted, and refuses to lie about the one that cannot be.
 //
-// `v fmt -verify .` is the wrong gate for this repository and not because of a setting. Two files make it
-// report a failure that does not exist, and one of them makes it do something destructive if the failure is
+// `v fmt -verify .` is the wrong gate for this repository and not because of a setting. One file makes it
+// report a failure that does not exist, and makes it do something destructive if the failure is
 // taken at face value:
-//
-//   stbtt.c.v is a false positive. `v fmt -l` lists it and `v fmt -verify` fails on it, and `v fmt -w`
-//   answers "Reformatted file" while writing byte-identical content. There is no diff to read and no
-//   change to keep, so the file cannot be made to pass.
 //
 //   ucd_names.v is destructive. It is a 1.8 MB front-coded table of 143,217 codepoint names, and
 //   `v fmt -w` on it rewrites 429,652 lines. The rewrite is not a reformatting of a generated data file's
@@ -36,7 +32,6 @@ import os
 // exempt" and the next person adds to it; a skip list with reasons attached says "these are exempt because
 // of this, which you should go and confirm is still true".
 const excluded = {
-	'stbtt.c.v':   'the formatter reports it unformatted, writes identical bytes, and shows no diff'
 	'ucd_names.v': 'v fmt -w rewrites 429,652 lines of a 1.8 MB generated table and is not reversible by inspection'
 }
 

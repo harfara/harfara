@@ -365,23 +365,23 @@ fn test_oc_ink_parity_at_three_sizes() {
 			]}'
 			mut sum := u64(0)
 			if key == '16:0' {
-				sum = 4175529106
+				sum = 3314766998
 			} else if key == '16:12' {
-				sum = 2631609028
+				sum = 3867828746
 			} else if key == '16:184' {
-				sum = 2833722231
+				sum = 791361711
 			} else if key == '32:0' {
-				sum = 1662864627
+				sum = 1324966668
 			} else if key == '32:12' {
-				sum = 3177781908
+				sum = 233069812
 			} else if key == '32:184' {
-				sum = 426099888
+				sum = 2834102787
 			} else if key == '64:0' {
-				sum = 3718799265
+				sum = 2465297198
 			} else if key == '64:12' {
-				sum = 895029638
+				sum = 695456346
 			} else {
-				sum = 102694731
+				sum = 3870745462
 			}
 			assert oc_sum(a.coverage) == sum, '${key} coverage sum ${oc_sum(a.coverage)}'
 			if gid != 184 {

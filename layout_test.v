@@ -990,7 +990,7 @@ fn test_a_mark_is_measured_where_it_was_placed_and_not_where_it_would_sit() {
 }
 
 // The extent has to survive being measured through the box query rather than the pixels, which is what
-// measure_line uses and what the equivalence test in stbtt_test.v proves produces the same numbers.
+// measure_line uses and what the equivalence test in box_agreement_test.v proves produces the same numbers.
 fn test_line_extent_is_the_same_at_every_size() {
 	ctx := shape.new_context()
 	fs := shape.new_font_set_of(amiri() or { return })

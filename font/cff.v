@@ -4,8 +4,8 @@ module font
 // carries in its 'CFF ' table, as opposed to the TrueType outlines a glyf
 // font carries in glyf and loca.
 //
-// The rasteriser already draws these fonts — stb_truetype reads CFF itself —
-// so this file is not a second rasteriser. It is the reader the rest of the
+// The raster backend in font/glyph_raster.v fills the outline this file
+// produces, so this file is not a second rasteriser. It is the reader the rest of the
 // library was missing: the header, the Top DICT, the CharStrings INDEX and
 // the subroutines, and a Type 2 charstring interpreter that turns a glyph's
 // bytes into the same move/line/curve outline the curve path consumes. What

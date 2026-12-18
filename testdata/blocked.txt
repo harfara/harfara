@@ -14,4 +14,4 @@
 # that date.
 #
 # 2026-11-30: a compiler-capability block, not a missing font.
-wasm_test.v: V a2ef86b's `-b wasm` backend cannot compile the font/text module: shape\font.v:35:13: error: unknown function: os.read_bytes . (also time.sys_mono_now, stbtt_* and free have no wasm definitions; -os wasi/browser are ABI aliases only)
+wasm_test.v: V a2ef86b's `-b wasm` backend cannot compile the font/text module: shape\font.v:35:13: error: unknown function: os.read_bytes . (also time.sys_mono_now and free have no wasm definitions; -os wasi/browser are ABI aliases only)

@@ -364,7 +364,7 @@ Caller-owned generics (no FONS types, no hidden atlas):
 `parse_sfnt(data) !Sfnt`, `woff_to_sfnt(data) ![]u8`, `new_reader(data) Reader`
 (bounds-checked big-endian reads), the GSUB/GPOS engines (`new_gsub`, `Gpos`
 methods), variable instancing (`var_instance_glyph`, `var_blend_coords`), and the
-stb_truetype backend (`Face.box_only`, `Face.render_into`, `Face.rasterize_glyph`).
+pure-V backend (`Face.box_only`, `Face.render_into`, `Face.rasterize_glyph`).
 CFF2 has a full pipeline now (inspection reader in `font/cff2.v`, raster backend
 in `font/cff2raster.v`, non-default instancing over the shared VarStore reader,
 subset rebuild in `subset/cff2.v`). Text round-trip

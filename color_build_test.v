@@ -30,15 +30,8 @@ const cb_colr_glyph_hex = '0001000000000000000000000000000000220000003b000000000
 	'000000020005000000100007000000160102000000000b0005000000020000000c00' +
 	'0000120a00000c000a0a00000b000b02000040000200014000'
 
-const cb_pixels5_hex = 'ff000033ff000033ff0000332cd5003100ff003300ff003300ff0014ff0000ffff0000ffff0000ff0cf300d600ff00ff' +
-	'00ff00ff00ff0066ff0000ffff0000ffff0000ff0cf300d600ff00ff00ff00ff00ff0066ff0000ffff0000ffff0000ff' +
-	'0cf300d600ff00ff00ff00ff00ff0066'
-
-const cb_pixels7_hex = 'ff000066ff000066ff000066ff000066ff000066ff000066ff000029ff0000ffff0000ffff0000ffff0000ffff0000ff' +
-	'ff0000ffff000066ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff0000ffff0000ffff0000ff' +
-	'ff0000ffff0000ffff0000ffff000066ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff0000ff' +
-	'ff0000ffff0000ffff0000ffff0000ffff0000ffff000066ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff' +
-	'ff000066'
+const cb_pixels5_hex = 'ff000040ff000040ff00004036c9003d00ff004000ff004000ff0020ff0000ffff0000ffff0000ff14eb00cf00ff00ff00ff00ff00ff0080ff0000ffff0000ffff0000ff14eb00cf00ff00ff00ff00ff00ff0080ff0000ffff0000ffff0000ff14eb00cf00ff00ff00ff00ff00ff0080'
+const cb_pixels7_hex = 'ff000080ff000080ff000080ff000080ff000080ff000080ff000040ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000080ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff000080'
 
 struct CbCase {
 	gid u16
@@ -271,7 +264,7 @@ fn test_cbc_render_matches_python_source_over_twin() {
 	}
 	// Palette selection is live: palette 1 makes the first layer blue.
 	alt := f.face.render_color(cb_base_a, 8.0, 0, 0, 1, cb_fg())
-	assert alt.pixel(0, 0) == raster.Rgba{0, 0, 255, 51}, 'palette 1 did not recolor the first layer'
+	assert alt.pixel(0, 0) == raster.Rgba{0, 0, 255, 64}, 'palette 1 did not recolor the first layer'
 }
 
 fn test_cbc_textfont_symmetry() {
@@ -345,7 +338,7 @@ fn test_cbc_refusals_name_their_reason() {
 	fgbm := fg_font.face.render_colr_v1(cb_base_a, 8.0, 0, 0, 0, raster.Rgba{7, 11, 13, 255}) or {
 		panic('foreground paint must render: ${err}')
 	}
-	assert fgbm.pixel(0, 0) == raster.Rgba{7, 11, 13, 51}, 'the foreground color did not reach the paint'
+	assert fgbm.pixel(0, 0) == raster.Rgba{7, 11, 13, 64}, 'the foreground color did not reach the paint'
 }
 
 // ---- break-fix ------------------------------------------------------------

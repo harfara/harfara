@@ -4,13 +4,12 @@ import os
 import fontstash
 import harfara.shape
 
-// gg / stb_truetype coexistence: HarfAra and gg's text backend in one binary.
+// gg coexistence: HarfAra and gg's text backend in one binary.
 //
-// Both sides vendor stb_truetype: gg through vlib fontstash, HarfAra through
-// font/stbtt.c.v. Each includes the implementation with STBTT_STATIC, so the
-// two copies have internal linkage and link side by side instead of
-// colliding as duplicate symbols. This file proves it beyond compiling:
-// one program initializes both rasterizers from the same font bytes and
+// gg vendors stb_truetype through vlib fontstash; HarfAra no longer vendors
+// it at all, so the duplicate-symbol collision this file was written against
+// cannot happen. This file proves the coexistence beyond compiling: one
+// program initializes both rasterizers from the same font bytes and
 // draws with each.
 //
 // fontstash is imported rather than gg itself because the text backend is
