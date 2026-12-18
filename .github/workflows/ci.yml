@@ -30,9 +30,13 @@
 #   2. the same release has no os.exec_opt, which tools/run_tests.v calls, and answers "Did you mean
 #      os.execute_opt?".
 #
-# A compiler built from master does both, and it is what this repository is developed against. So the
-# workflow clones V and builds it, using each platform's own bootstrap: make on Linux and macOS, makev.bat
+# A compiler built from master did both, and it was what this repository was developed against.
+# Master moves ahead of that: measured on 2026-12-18, `hash.huffman` no longer exists in V's vlib and
+# the brotli module cannot even be imported, so the suite cannot build against master at all. So the
+# workflow fetches one pinned commit (V_PIN below, the toolchain this tree is developed and tested
+# with) and builds it, using each platform's own bootstrap: make on Linux and macOS, makev.bat
 # on Windows, which is what V's own continuous integration does on its Windows runners.
+# Bump V_PIN deliberately: change it, and re-run the suite against the new compiler before merging.
 #
 # What a red run means is not always a defect: a test that needs a font only Windows ships skips itself and
 # prints why, and tools/run_tests.v counts those skips and names every file in which every test skipped. A
@@ -51,6 +55,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The V commit this tree is developed and tested with (V 0.5.3, 114c818). GitHub serves a
+  # shallow fetch of an exact commit, so each job below fetches only this one.
+  V_PIN: 114c818b725ecd5bd66d8ed104749857e51d7bb9
 
 jobs:
   suite:
@@ -86,7 +95,10 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
@@ -94,7 +106,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          git clone --depth 1 https://github.com/vlang/v %RUNNER_TEMP%\vsrc
+          git init -q %RUNNER_TEMP%\vsrc
+          git -C %RUNNER_TEMP%\vsrc remote add origin https://github.com/vlang/v
+          git -C %RUNNER_TEMP%\vsrc fetch --depth 1 origin %V_PIN%
+          git -C %RUNNER_TEMP%\vsrc checkout -q FETCH_HEAD
           pushd %RUNNER_TEMP%\vsrc
           call makev.bat
           echo %RUNNER_TEMP%\vsrc>>"%GITHUB_PATH%"
@@ -140,7 +155,10 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
@@ -231,7 +249,10 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
@@ -306,7 +327,10 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
