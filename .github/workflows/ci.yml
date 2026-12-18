@@ -41,8 +41,9 @@
 # and the makefiles pull the newest snapshot by default. Measured on 2026-12-18: the newest snapshot
 # is generated from a newer V than V_PIN and rejects V_PIN's own source ("a function that is not
 # `@[unsafe]` cannot return a null &T"), so the build fails before harfara is compiled. VC_PIN is the
-# snapshot vlang/vc generated from V_PIN itself (its commit message names V_PIN), fetched and built
-# with `local=1` / `--local` so the makefile uses it instead of pulling.
+# snapshot vlang/vc generated from V_PIN itself (its commit message names V_PIN), fetched into a
+# local mirror and passed as `VCREPO` / `VC_GIT`, so the makefile clones and pulls that snapshot
+# instead of the newest one (while tcc and the legacy libs still download normally).
 # Bump V_PIN and VC_PIN together, deliberately, and re-run the suite against the new compiler before
 # merging.
 #
@@ -109,11 +110,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          git init -q "$src/vc"
-          git -C "$src/vc" remote add origin https://github.com/vlang/vc
-          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
-          git -C "$src/vc" checkout -q FETCH_HEAD
-          make -C "$src" -j2 local=1
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          make -C "$src" -j2 VCREPO="$src/vc-src"
           echo "$src" >> "$GITHUB_PATH"
 
       - name: Install V (Windows)
@@ -124,12 +125,13 @@ jobs:
           git -C %RUNNER_TEMP%\vsrc remote add origin https://github.com/vlang/v
           git -C %RUNNER_TEMP%\vsrc fetch --depth 1 origin %V_PIN%
           git -C %RUNNER_TEMP%\vsrc checkout -q FETCH_HEAD
-          git init -q %RUNNER_TEMP%\vsrc\vc
-          git -C %RUNNER_TEMP%\vsrc\vc remote add origin https://github.com/vlang/vc
-          git -C %RUNNER_TEMP%\vsrc\vc fetch --depth 1 origin %VC_PIN%
-          git -C %RUNNER_TEMP%\vsrc\vc checkout -q FETCH_HEAD
+          git init -q %RUNNER_TEMP%\vsrc\vc-src
+          git -C %RUNNER_TEMP%\vsrc\vc-src remote add origin https://github.com/vlang/vc
+          git -C %RUNNER_TEMP%\vsrc\vc-src fetch --depth 1 origin %VC_PIN%
+          git -C %RUNNER_TEMP%\vsrc\vc-src checkout -q -B master FETCH_HEAD
+          set VC_GIT=%RUNNER_TEMP%\vsrc\vc-src
           pushd %RUNNER_TEMP%\vsrc
-          call makev.bat --local
+          call makev.bat
           echo %RUNNER_TEMP%\vsrc>>"%GITHUB_PATH%"
 
       - name: v version
@@ -177,11 +179,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          git init -q "$src/vc"
-          git -C "$src/vc" remote add origin https://github.com/vlang/vc
-          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
-          git -C "$src/vc" checkout -q FETCH_HEAD
-          make -C "$src" -j2 local=1
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          make -C "$src" -j2 VCREPO="$src/vc-src"
           echo "$src" >> "$GITHUB_PATH"
 
       # The Pango leg dlopens these; the runner image usually has them, and the install makes
@@ -275,11 +277,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          git init -q "$src/vc"
-          git -C "$src/vc" remote add origin https://github.com/vlang/vc
-          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
-          git -C "$src/vc" checkout -q FETCH_HEAD
-          make -C "$src" -j2 local=1
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          make -C "$src" -j2 VCREPO="$src/vc-src"
           echo "$src" >> "$GITHUB_PATH"
 
       # The Pango leg needs its system libraries, like the difftest job:
@@ -357,11 +359,11 @@ jobs:
           git -C "$src" remote add origin https://github.com/vlang/v
           git -C "$src" fetch --depth 1 origin "$V_PIN"
           git -C "$src" checkout -q FETCH_HEAD
-          git init -q "$src/vc"
-          git -C "$src/vc" remote add origin https://github.com/vlang/vc
-          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
-          git -C "$src/vc" checkout -q FETCH_HEAD
-          make -C "$src" -j2 local=1
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          make -C "$src" -j2 VCREPO="$src/vc-src"
           echo "$src" >> "$GITHUB_PATH"
 
       - name: Regenerate and warn on drift
