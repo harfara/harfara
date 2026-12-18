@@ -209,26 +209,11 @@ fn cff2_flatten_edges(polys [][]Cff2Point) []Cff2Edge {
 	return out
 }
 
-// cff2_winding answers whether a sample sits inside the flattened outline:
-// a ray to the right counts signed edge crossings, up-edges against
-// down-edges, and a nonzero winding is ink. The same rule stb_truetype and
-// FreeType fill by, so this backend agrees with both on overlapping
-// contours. The crossing test keeps the operand order the nested walk used,
-// so a sample sitting exactly on an edge rounds the way it always has; only
-// the aggregation changed, from a parity toggle to a winding sum. Contours
-// whose winding never exceeds one in magnitude fill exactly as before.
-fn cff2_winding(x f64, y f64, edges []Cff2Edge) bool {
-	mut w := 0
-	for e in edges {
-		if (e.y2 > y) != (e.y1 > y) && x < (e.x1 - e.x2) * (y - e.y2) / (e.y1 - e.y2) + e.x2 {
-			if e.y2 > e.y1 {
-				w++
-			} else {
-				w--
-			}
-		}
-	}
-	return w != 0
+// Cff2Crossing is one edge crossing a sample row: where it crosses, and the
+// winding direction it contributes.
+struct Cff2Crossing {
+	x   f64
+	dir int
 }
 
 // cff2_sample_offsets is the 4x4 subpixel grid, computed once instead of
@@ -304,38 +289,114 @@ fn edge_touches_pixel(e Cff2Edge, bx f64, by f64) bool {
 
 // cff2_fill_into fills the caller's w*h buffer from the flat edge array at
 // the shifted origin: buffer pixel (dx, dy) covers the square at
-// (ix0+dx, iy0+dy) plus the quarter-pixel sample grid. A pixel the samples
-// all miss but an edge touches is promoted to one hit: analytic coverage
-// never reports zero there, and the promotion is what keeps a subpixel
-// sliver from vanishing. The single fill every raster path shares, so box
-// and bitmap never disagree on a pixel; the C caller owns the buffer, so
-// the writes are unchecked the way render_into writes stb ink.
+// (ix0+dx, iy0+dy) plus the quarter-pixel sample grid. A sample is ink when
+// its ray to the right crosses a nonzero winding of edges, up-edges against
+// down-edges: the rule stb_truetype and FreeType fill by, so this backend
+// agrees with both on overlapping contours.
+//
+// Each sample row is swept once. Its crossings are the same expression, in
+// the same operand order, the per-sample test used to evaluate, sorted by x;
+// walking the row left to right then keeps a running winding sum and
+// subtracts a crossing as its x is passed. That sum is exactly what the
+// per-sample test computed, so comparisons and coverage are unchanged, but
+// the work per row is edges + width instead of edges * width * samples.
+//
+// A pixel the samples all miss but an edge touches is promoted to one hit:
+// analytic coverage never reports zero there, and the promotion is what
+// keeps a subpixel sliver from vanishing. The single fill every raster path
+// shares, so box and bitmap never disagree on a pixel; the C caller owns the
+// buffer, so the writes are unchecked the way render_into writes stb ink.
 fn cff2_fill_into(edges []Cff2Edge, ix0 int, iy0 int, out &u8, w int, h int) {
+	mut hits := []int{len: w}
+	mut touched := []bool{len: w}
+	mut crossings := []Cff2Crossing{cap: edges.len}
+	mut active := []int{cap: edges.len}
 	unsafe {
 		for dy in 0 .. h {
 			for dx in 0 .. w {
-				mut hit := 0
-				by := f64(iy0 + dy)
-				bx := f64(ix0 + dx)
-				for sy in 0 .. 4 {
-					py := by + cff2_sample_offsets[sy]
-					for sx in 0 .. 4 {
-						if cff2_winding(bx + cff2_sample_offsets[sx], py, edges) {
-							hit++
+				hits[dx] = 0
+			}
+			by := f64(iy0 + dy)
+			// Edges the row's pixel square can reach at all. An edge outside
+			// it contributes no crossing for any of the four sample rows and
+			// is rejected by the touch test's bounding check, so filtering
+			// here changes no comparison, only how many are made.
+			mut na := 0
+			for ei, e in edges {
+				if (e.y1 < by && e.y2 < by) || (e.y1 > by + 1.0 && e.y2 > by + 1.0) {
+					continue
+				}
+				active[na] = ei
+				na++
+			}
+			for sy in 0 .. 4 {
+				py := by + cff2_sample_offsets[sy]
+				crossings.clear()
+				for ai in 0 .. na {
+					e := edges[active[ai]]
+					if (e.y2 > py) != (e.y1 > py) {
+						crossings << Cff2Crossing{
+							x:   (e.x1 - e.x2) * (py - e.y2) / (e.y1 - e.y2) + e.x2
+							dir: if e.y2 > e.y1 { 1 } else { -1 }
 						}
 					}
 				}
-				if hit == 0 {
-					for e in edges {
-						if (e.x1 < bx && e.x2 < bx) || (e.x1 > bx + 1.0 && e.x2 > bx + 1.0)
-							|| (e.y1 < by && e.y2 < by) || (e.y1 > by + 1.0 && e.y2 > by + 1.0) {
-							continue
+				// Insertion sort, inline: the crossing list per sample row is
+				// short (one per edge spanning it), and a comparator callback
+				// per comparison costs more than the sort itself in V.
+				for i in 1 .. crossings.len {
+					c := crossings[i]
+					mut j := i - 1
+					for j >= 0 && crossings[j].x > c.x {
+						crossings[j + 1] = crossings[j]
+						j -= 1
+					}
+					crossings[j + 1] = c
+				}
+				mut total := 0
+				for c in crossings {
+					total += c.dir
+				}
+				mut p := 0
+				for dx in 0 .. w {
+					bx := f64(ix0 + dx)
+					for sx in 0 .. 4 {
+						t := bx + cff2_sample_offsets[sx]
+						for p < crossings.len && crossings[p].x <= t {
+							total -= crossings[p].dir
+							p += 1
 						}
-						if edge_touches_pixel(e, bx, by) {
-							hit = 1
-							break
+						if total != 0 {
+							hits[dx]++
 						}
 					}
+				}
+			}
+			for dx in 0 .. w {
+				touched[dx] = false
+			}
+			// Touch promotion, inverted: walk each edge once over the columns
+			// its x range can reach instead of walking every empty pixel over
+			// every edge. edge_touches_pixel still decides each pixel, so the
+			// answer is the same one the per-pixel scan gave.
+			for ai in 0 .. na {
+				e := edges[active[ai]]
+				xlo := if e.x1 < e.x2 { e.x1 } else { e.x2 }
+				xhi := if e.x1 < e.x2 { e.x2 } else { e.x1 }
+				d0 := int(math.floor(xlo - f64(ix0))) - 1
+				d1 := int(math.floor(xhi - f64(ix0))) + 1
+				lo := if d0 < 0 { 0 } else { d0 }
+				hi := if d1 >= w { w - 1 } else { d1 }
+				for dx in lo .. hi + 1 {
+					if !touched[dx] && edge_touches_pixel(e, f64(ix0 + dx), by) {
+						touched[dx] = true
+					}
+				}
+			}
+			for dx in 0 .. w {
+				mut hit := hits[dx]
+				if hit == 0 && touched[dx] {
+					hit = 1
 				}
 				out[dy * w + dx] = u8((hit * 255 + 8) / 16)
 			}
