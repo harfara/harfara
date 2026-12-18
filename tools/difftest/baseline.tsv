@@ -55,97 +55,97 @@ arabic-marks	mark	mark gid 96 cluster 1: harfara (-178.0,0.0) vs hb (-133.0,0.0)
 arabic-zwnj	cluster	char 2 U+0645: harfara 522.00 vs hb 223.00
 arabic-zwnj	width	total: harfara 2754.00 vs hb 2563.00
 nastaliq-hello	width	total: harfara 2932.00 vs hb 2961.00
-arabic-hello	ink	U+0645 px: maxdiff 74 meandiff 2.8 over16 17/308 12x28vs11x28
-arabic-two-words	ink	U+0645 px: maxdiff 74 meandiff 2.8 over16 17/308 12x28vs11x28
-arabic-marks	ink	U+0650 px: maxdiff 210 meandiff 62.4 over16 29/56 9x7vs8x7
-arabic-marks	ink	U+0651 px: maxdiff 223 meandiff 63.2 over16 37/63 9x7vs8x6
-arabic-marks	ink	U+0670 px: maxdiff 68 meandiff 10.8 over16 10/40 5x10vs4x10
-arabic-marks	ink	U+0652 px: maxdiff 93 meandiff 18.0 over16 17/42 7x8vs6x7
-arabic-marks	ink	U+064E px: maxdiff 26 meandiff 4.3 over16 3/56 9x8vs8x7
-latin-liga	ink	U+006F px: maxdiff 167 meandiff 17.4 over16 79/304 16x19vs16x18
-latin-liga	ink	U+0066 px: maxdiff 216 meandiff 14.1 over16 60/375 15x25vs15x25
-latin-liga	ink	U+0069 px: maxdiff 216 meandiff 13.2 over16 30/250 10x25vs10x25
-latin-liga	ink	U+0063 px: maxdiff 178 meandiff 15.4 over16 66/266 14x19vs14x18
-latin-liga	ink	U+0065 px: maxdiff 167 meandiff 26.0 over16 86/285 15x19vs15x18
-latin-liga	ink	U+0064 px: maxdiff 223 meandiff 12.7 over16 78/494 19x26vs19x25
-latin-liga	ink	U+0075 px: maxdiff 216 meandiff 11.7 over16 45/380 20x19vs20x18
-latin-liga	ink	U+006C px: maxdiff 173 meandiff 7.6 over16 21/250 10x25vs10x25
-latin-liga	ink	U+0074 px: maxdiff 255 meandiff 19.0 over16 49/253 11x23vs11x22
-latin-liga	ink	U+0079 px: maxdiff 216 meandiff 13.3 over16 84/494 19x26vs19x26
-mixed-arabic-latin	ink	U+006C px: maxdiff 255 meandiff 38.4 over16 62/184 8x23vs8x23
-mixed-arabic-latin	ink	U+0067 px: maxdiff 204 meandiff 34.2 over16 130/330 15x22vs14x21
-mixed-arabic-latin	ink	U+0061 px: maxdiff 160 meandiff 26.7 over16 73/195 13x15vs13x14
-mixed-arabic-latin	ink	U+0074 px: maxdiff 224 meandiff 33.6 over16 58/190 10x19vs9x19
-mixed-arabic-latin	ink	U+0065 px: maxdiff 127 meandiff 19.6 over16 54/180 12x15vs12x14
-mixed-arabic-latin	ink	U+0073 px: maxdiff 178 meandiff 42.0 over16 72/150 10x15vs10x14
-mixed-arabic-latin	ink	U+0645 px: maxdiff 74 meandiff 2.8 over16 17/308 12x28vs11x28
-mixed-bidi-number	ink	U+0064 px: maxdiff 224 meandiff 32.7 over16 112/345 15x23vs15x23
-mixed-bidi-number	ink	U+0065 px: maxdiff 127 meandiff 19.6 over16 54/180 12x15vs12x14
-mixed-bidi-number	ink	U+0066 px: maxdiff 244 meandiff 19.6 over16 51/253 11x23vs10x22
-mixed-bidi-number	ink	U+0031 px: maxdiff 173 meandiff 25.1 over16 50/198 9x22vs9x21
-mixed-bidi-number	ink	U+0032 px: maxdiff 56 meandiff 4.3 over16 29/273 13x21vs13x21
-mixed-bidi-number	ink	U+0033 px: maxdiff 218 meandiff 30.6 over16 96/286 13x22vs12x21
-mixed-bidi-number	ink	U+0645 px: maxdiff 74 meandiff 2.8 over16 17/308 12x28vs11x28
-mixed-bidi-number	ink	U+0061 px: maxdiff 160 meandiff 26.7 over16 73/195 13x15vs13x14
-mixed-bidi-number	ink	U+0062 px: maxdiff 244 meandiff 50.7 over16 132/345 15x23vs15x23
-mixed-bidi-number	ink	U+0063 px: maxdiff 191 meandiff 23.4 over16 57/180 12x15vs11x14
-persian-digits	ink	U+0061 px: maxdiff 160 meandiff 26.7 over16 73/195 13x15vs13x14
-persian-digits	ink	U+0062 px: maxdiff 244 meandiff 50.7 over16 132/345 15x23vs15x23
-persian-digits	ink	U+0063 px: maxdiff 191 meandiff 23.4 over16 57/180 12x15vs11x14
-persian-digits	ink	U+06F4 px: maxdiff 168 meandiff 13.6 over16 76/330 15x22vs15x22
-persian-digits	ink	U+06F5 px: maxdiff 113 meandiff 17.4 over16 80/273 14x21vs13x20
-persian-digits	ink	U+06F6 px: maxdiff 255 meandiff 44.5 over16 130/345 15x23vs15x23
-persian-digits	ink	U+0631 px: maxdiff 55 meandiff 2.3 over16 13/252 14x18vs14x18
-persian-digits	ink	U+06F2 px: maxdiff 194 meandiff 16.9 over16 63/273 13x22vs12x21
-persian-digits	ink	U+06F3 px: maxdiff 190 meandiff 21.5 over16 88/315 15x21vs14x21
-naskh-joining	ink	U+062F px: maxdiff 67 meandiff 6.9 over16 25/143 11x13vs11x13
-naskh-joining	ink	U+0645 px: maxdiff 255 meandiff 43.3 over16 111/286 13x22vs13x21
-arabic-hello	pango	pixel arabic-hello: maxdiff 243 meandiff 16.1 over16 306/2028
-arabic-two-words	pango	pixel arabic-two-words: maxdiff 255 meandiff 15.2 over16 551/4018
 arabic-marks	pango	line 0: harfara 245.3px vs pango 220.0px
-arabic-marks	pango	pixel arabic-marks: maxdiff 255 meandiff 30.1 over16 2797/15252
-arabic-allah	pango	pixel arabic-allah: maxdiff 255 meandiff 80.6 over16 468/980
 arabic-zwnj	pango	line 0: harfara 88.1px vs pango 81.0px
-arabic-zwnj	pango	pixel arabic-zwnj: maxdiff 255 meandiff 26.9 over16 741/3825
-latin-liga	pango	pixel latin-liga: maxdiff 226 meandiff 11.1 over16 1114/8976
-mixed-arabic-latin	pango	pixel mixed-arabic-latin: maxdiff 254 meandiff 11.5 over16 744/6160
-mixed-bidi-number	pango	pixel mixed-bidi-number: maxdiff 255 meandiff 23.0 over16 1450/8640
-persian-digits	pango	pixel persian-digits: maxdiff 255 meandiff 21.9 over16 1427/8610
-naskh-joining	pango	pixel naskh-joining: maxdiff 255 meandiff 13.4 over16 387/3296
 latin-marks	mark	2 harfara marks vs 0 hb marks in run order
 latin-marks	advance	gid 6273: harfara 370.00 vs hmtx 374.00
 latin-marks	advance	gid 6277: harfara 448.00 vs hmtx 461.00
-latin-marks	ink	U+0063 px: maxdiff 191 meandiff 23.4 over16 57/180 12x15vs11x14
-latin-marks	ink	U+0072 px: maxdiff 255 meandiff 61.1 over16 76/180 12x15vs12x15
-latin-marks	ink	U+0065 px: maxdiff 127 meandiff 19.6 over16 54/180 12x15vs12x14
-latin-marks	ink	U+0300 px: maxdiff 118 meandiff 26.1 over16 15/36 6x6vs6x6
-latin-marks	ink	U+006D px: maxdiff 255 meandiff 60.7 over16 162/360 25x15vs24x15
-latin-marks	ink	U+0062 px: maxdiff 244 meandiff 50.7 over16 132/345 15x23vs15x23
-latin-marks	ink	U+0075 px: maxdiff 228 meandiff 39.2 over16 100/255 16x15vs17x15
-latin-marks	ink	U+0302 px: maxdiff 123 meandiff 32.4 over16 21/48 8x6vs8x5
-latin-marks	ink	U+006C px: maxdiff 255 meandiff 38.4 over16 62/184 8x23vs8x23
-latin-marks	ink	U+0301 px: maxdiff 126 meandiff 32.1 over16 16/30 6x6vs5x6
-latin-marks	ink	U+006E px: maxdiff 255 meandiff 64.2 over16 117/255 17x15vs17x15
-latin-marks	ink	U+0061 px: maxdiff 160 meandiff 26.7 over16 73/195 13x15vs13x14
 latin-marks	ink	U+0069: box harfara 8x22 vs pillow 8x20
-latin-marks	ink	U+0308 px: maxdiff 237 meandiff 63.9 over16 22/40 10x4vs9x3
-latin-marks	ink	U+0076 px: maxdiff 243 meandiff 43.6 over16 94/240 16x15vs16x15
 latin-kern	advance	gid 6227: harfara 550.00 vs hmtx 612.00
 latin-kern	advance	gid 6248: harfara 561.00 vs hmtx 623.00
 latin-kern	advance	gid 6249: harfara 826.00 vs hmtx 878.00
 latin-kern	advance	gid 6251: harfara 495.00 vs hmtx 583.00
 latin-kern	advance	gid 6246: harfara 527.00 vs hmtx 611.00
-latin-kern	ink	U+0041 px: maxdiff 130 meandiff 13.4 over16 100/484 21x22vs22x22
-latin-kern	ink	U+0056 px: maxdiff 139 meandiff 12.1 over16 99/484 22x22vs22x21
-latin-kern	ink	U+0057 px: maxdiff 209 meandiff 18.9 over16 186/660 30x22vs30x22
-latin-kern	ink	U+0059 px: maxdiff 255 meandiff 26.1 over16 117/440 20x22vs20x22
-latin-kern	ink	U+006F px: maxdiff 168 meandiff 31.2 over16 81/210 14x15vs13x14
-latin-kern	ink	U+0054 px: maxdiff 199 meandiff 20.4 over16 115/460 20x23vs19x22
-latin-kern	ink	U+0061 px: maxdiff 160 meandiff 26.7 over16 73/195 13x15vs13x14
-latin-marks	pango	pixel latin-marks: maxdiff 255 meandiff 39.5 over16 1658/5474
-latin-kern	pango	pixel latin-kern: maxdiff 245 meandiff 23.1 over16 817/3726
-arabic-digits	pango	pixel arabic-digits: maxdiff 245 meandiff 4.8 over16 336/5292
-nastaliq-hello	pango	pixel nastaliq-hello: maxdiff 255 meandiff 27.8 over16 762/4277
-variable-naskh	pango	pixel variable-naskh: maxdiff 245 meandiff 4.7 over16 323/5292
-code-arrow	pango	pixel code-arrow: maxdiff 224 meandiff 22.4 over16 217/640
-code-neq	pango	pixel code-neq: maxdiff 255 meandiff 91.9 over16 519/848
+arabic-allah	pango	pixel arabic-allah: maxdiff 255 meandiff 81.5 over16 461/980
+arabic-digits	pango	pixel arabic-digits: maxdiff 232 meandiff 4.4 over16 320/5292
+arabic-hello	ink	U+0645 px: maxdiff 21 meandiff 2.2 over16 4/308 12x28vs11x28
+arabic-hello	pango	pixel arabic-hello: maxdiff 249 meandiff 15.7 over16 276/2028
+arabic-marks	ink	U+064E px: maxdiff 25 meandiff 4.4 over16 3/56 9x8vs8x7
+arabic-marks	ink	U+0650 px: maxdiff 30 meandiff 5.8 over16 6/56 9x7vs8x7
+arabic-marks	ink	U+0651 px: maxdiff 233 meandiff 69.5 over16 40/63 9x7vs8x6
+arabic-marks	ink	U+0652 px: maxdiff 54 meandiff 14.6 over16 14/42 7x8vs6x7
+arabic-marks	ink	U+0670 px: maxdiff 19 meandiff 3.6 over16 1/40 5x10vs4x10
+arabic-marks	pango	pixel arabic-marks: maxdiff 255 meandiff 30.5 over16 2750/15252
+arabic-two-words	ink	U+0645 px: maxdiff 21 meandiff 2.2 over16 4/308 12x28vs11x28
+arabic-two-words	pango	pixel arabic-two-words: maxdiff 255 meandiff 15.4 over16 531/4018
+arabic-zwnj	pango	pixel arabic-zwnj: maxdiff 255 meandiff 27.1 over16 723/3825
+code-arrow	pango	pixel code-arrow: maxdiff 228 meandiff 21.5 over16 194/640
+code-neq	pango	pixel code-neq: maxdiff 255 meandiff 95.1 over16 519/848
+latin-kern	ink	U+0041 px: maxdiff 132 meandiff 13.8 over16 99/484 21x22vs22x22
+latin-kern	ink	U+0054 px: maxdiff 147 meandiff 21.1 over16 110/460 20x23vs19x22
+latin-kern	ink	U+0056 px: maxdiff 130 meandiff 12.5 over16 91/484 22x22vs22x21
+latin-kern	ink	U+0057 px: maxdiff 195 meandiff 19.0 over16 179/660 30x22vs30x22
+latin-kern	ink	U+0059 px: maxdiff 255 meandiff 27.0 over16 111/440 20x22vs20x22
+latin-kern	ink	U+0061 px: maxdiff 136 meandiff 25.3 over16 70/195 13x15vs13x14
+latin-kern	ink	U+006F px: maxdiff 189 meandiff 31.6 over16 85/210 14x15vs13x14
+latin-kern	pango	pixel latin-kern: maxdiff 246 meandiff 23.2 over16 820/3726
+latin-liga	ink	U+0063 px: maxdiff 135 meandiff 14.1 over16 56/266 14x19vs14x18
+latin-liga	ink	U+0064 px: maxdiff 209 meandiff 13.5 over16 80/494 19x26vs19x25
+latin-liga	ink	U+0065 px: maxdiff 191 meandiff 25.7 over16 80/285 15x19vs15x18
+latin-liga	ink	U+0066 px: maxdiff 191 meandiff 13.6 over16 69/375 15x25vs15x25
+latin-liga	ink	U+0069 px: maxdiff 191 meandiff 13.9 over16 35/250 10x25vs10x25
+latin-liga	ink	U+006C px: maxdiff 191 meandiff 9.4 over16 21/250 10x25vs10x25
+latin-liga	ink	U+006F px: maxdiff 147 meandiff 17.6 over16 89/304 16x19vs16x18
+latin-liga	ink	U+0074 px: maxdiff 255 meandiff 20.6 over16 50/253 11x23vs11x22
+latin-liga	ink	U+0075 px: maxdiff 191 meandiff 12.8 over16 66/380 20x19vs20x18
+latin-liga	ink	U+0079 px: maxdiff 191 meandiff 11.2 over16 71/494 19x26vs19x26
+latin-liga	pango	pixel latin-liga: maxdiff 232 meandiff 10.7 over16 1199/8976
+latin-marks	ink	U+0061 px: maxdiff 136 meandiff 25.3 over16 70/195 13x15vs13x14
+latin-marks	ink	U+0062 px: maxdiff 239 meandiff 48.3 over16 128/345 15x23vs15x23
+latin-marks	ink	U+0063 px: maxdiff 177 meandiff 22.6 over16 57/180 12x15vs11x14
+latin-marks	ink	U+0065 px: maxdiff 101 meandiff 18.8 over16 63/180 12x15vs12x14
+latin-marks	ink	U+006C px: maxdiff 255 meandiff 37.7 over16 61/184 8x23vs8x23
+latin-marks	ink	U+006D px: maxdiff 255 meandiff 59.9 over16 156/360 25x15vs24x15
+latin-marks	ink	U+006E px: maxdiff 255 meandiff 63.2 over16 117/255 17x15vs17x15
+latin-marks	ink	U+0072 px: maxdiff 255 meandiff 60.5 over16 77/180 12x15vs12x15
+latin-marks	ink	U+0075 px: maxdiff 221 meandiff 39.2 over16 88/255 16x15vs17x15
+latin-marks	ink	U+0076 px: maxdiff 142 meandiff 18.9 over16 71/240 16x15vs16x15
+latin-marks	ink	U+0300 px: maxdiff 108 meandiff 24.7 over16 14/36 6x6vs6x6
+latin-marks	ink	U+0301 px: maxdiff 105 meandiff 26.7 over16 14/36 6x6vs5x6
+latin-marks	ink	U+0302 px: maxdiff 119 meandiff 32.4 over16 22/48 8x6vs8x5
+latin-marks	ink	U+0308 px: maxdiff 228 meandiff 68.0 over16 22/40 10x4vs9x3
+latin-marks	pango	pixel latin-marks: maxdiff 255 meandiff 40.0 over16 1658/5474
+mixed-arabic-latin	ink	U+0061 px: maxdiff 136 meandiff 25.3 over16 70/195 13x15vs13x14
+mixed-arabic-latin	ink	U+0065 px: maxdiff 101 meandiff 18.8 over16 63/180 12x15vs12x14
+mixed-arabic-latin	ink	U+0067 px: maxdiff 217 meandiff 34.7 over16 129/330 15x22vs14x21
+mixed-arabic-latin	ink	U+006C px: maxdiff 255 meandiff 37.7 over16 61/184 8x23vs8x23
+mixed-arabic-latin	ink	U+0073 px: maxdiff 178 meandiff 40.3 over16 68/150 10x15vs10x14
+mixed-arabic-latin	ink	U+0074 px: maxdiff 211 meandiff 31.9 over16 58/190 10x19vs9x19
+mixed-arabic-latin	ink	U+0645 px: maxdiff 21 meandiff 2.2 over16 4/308 12x28vs11x28
+mixed-arabic-latin	pango	pixel mixed-arabic-latin: maxdiff 255 meandiff 11.8 over16 759/6160
+mixed-bidi-number	ink	U+0031 px: maxdiff 172 meandiff 22.5 over16 49/198 9x22vs9x21
+mixed-bidi-number	ink	U+0032 px: maxdiff 45 meandiff 4.2 over16 30/273 13x21vs13x21
+mixed-bidi-number	ink	U+0033 px: maxdiff 210 meandiff 33.1 over16 96/286 13x22vs12x21
+mixed-bidi-number	ink	U+0061 px: maxdiff 136 meandiff 25.3 over16 70/195 13x15vs13x14
+mixed-bidi-number	ink	U+0062 px: maxdiff 239 meandiff 48.3 over16 128/345 15x23vs15x23
+mixed-bidi-number	ink	U+0063 px: maxdiff 177 meandiff 22.6 over16 57/180 12x15vs11x14
+mixed-bidi-number	ink	U+0064 px: maxdiff 208 meandiff 33.0 over16 107/345 15x23vs15x23
+mixed-bidi-number	ink	U+0065 px: maxdiff 101 meandiff 18.8 over16 63/180 12x15vs12x14
+mixed-bidi-number	ink	U+0066 px: maxdiff 246 meandiff 18.4 over16 52/253 11x23vs10x22
+mixed-bidi-number	ink	U+0645 px: maxdiff 21 meandiff 2.2 over16 4/308 12x28vs11x28
+mixed-bidi-number	pango	pixel mixed-bidi-number: maxdiff 255 meandiff 23.4 over16 1445/8640
+naskh-joining	ink	U+062F px: maxdiff 69 meandiff 7.4 over16 23/143 11x13vs11x13
+naskh-joining	ink	U+0645 px: maxdiff 255 meandiff 40.5 over16 101/286 13x22vs13x21
+naskh-joining	pango	pixel naskh-joining: maxdiff 255 meandiff 13.6 over16 395/3296
+nastaliq-hello	pango	pixel nastaliq-hello: maxdiff 255 meandiff 28.2 over16 746/4277
+persian-digits	ink	U+0061 px: maxdiff 136 meandiff 25.3 over16 70/195 13x15vs13x14
+persian-digits	ink	U+0062 px: maxdiff 239 meandiff 48.3 over16 128/345 15x23vs15x23
+persian-digits	ink	U+0063 px: maxdiff 177 meandiff 22.6 over16 57/180 12x15vs11x14
+persian-digits	ink	U+0631 px: maxdiff 20 meandiff 1.9 over16 5/252 14x18vs14x18
+persian-digits	ink	U+06F2 px: maxdiff 177 meandiff 20.0 over16 65/273 13x22vs12x21
+persian-digits	ink	U+06F3 px: maxdiff 217 meandiff 25.0 over16 83/315 15x21vs14x21
+persian-digits	ink	U+06F4 px: maxdiff 175 meandiff 17.3 over16 84/330 15x22vs15x22
+persian-digits	ink	U+06F5 px: maxdiff 130 meandiff 18.3 over16 79/273 14x21vs13x20
+persian-digits	ink	U+06F6 px: maxdiff 96 meandiff 10.0 over16 70/345 15x23vs15x23
+persian-digits	pango	pixel persian-digits: maxdiff 255 meandiff 22.3 over16 1436/8610
+variable-naskh	pango	pixel variable-naskh: maxdiff 232 meandiff 4.4 over16 321/5292
