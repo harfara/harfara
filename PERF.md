@@ -41,8 +41,8 @@ stays as the pre-clean baseline.
 | --- | --- | --- | --- | --- |
 | shape latin-1024 | layout+shape vs hb shape | 955.6 us/paragraph | 25.5 us/paragraph | -37.50x |
 | shape arabic-1024 | layout+shape vs hb shape | 1.4 ms/paragraph | 231.6 us/paragraph | -5.93x |
-| raster amiri-A-T-32 miss | sustained miss vs Pillow | 6.5 us/op | 117.5 us/op | +18.10x |
-| raster amiri-A-32 hit | caller cache vs Pillow | 65.0 ns/op | 117.5 us/op | +1807.62x |
+| raster amiri-A-T-32 miss | sustained miss vs Pillow | 41.5 us/op | 80.7 us/op | +1.94x |
+| raster amiri-A-32 hit | caller cache vs Pillow | 48.0 ns/op | 80.7 us/op | +1680.81x |
 | shape hebrew-1024 | layout+shape vs hb shape | 2.8 ms/paragraph | 91.3 us/paragraph | -30.64x |
 | shape cjk-1024 | layout+shape vs hb shape | 796.0 us/paragraph | 21.1 us/paragraph | -37.73x |
 | shape thai-1024 | layout+shape vs hb shape | 2.3 ms/paragraph | 94.7 us/paragraph | -24.19x |
