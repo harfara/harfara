@@ -421,6 +421,9 @@
   - [render_into](#render_into)
   - [rasterize_glyph](#rasterize_glyph)
   - [box_only](#box_only)
+  - [affine_box](#affine_box)
+  - [rasterize_affine](#rasterize_affine)
+  - [affine_render_into](#affine_render_into)
   - [autohint_outline](#autohint_outline)
   - [hinted_box](#hinted_box)
   - [hinted_rasterize](#hinted_rasterize)
@@ -6075,6 +6078,33 @@ The box comes from the same flattened polygons the fill walks: box and bitmap ag
 
 [[Return to contents]](#Contents)
 
+## affine_box
+```v
+fn (f &Face) affine_box(gid u16, em_px f64, m raster.Affine) raster.GlyphBitmap
+```
+
+affine_box answers gid's ink box under an arbitrary matrix: the floor/ceil of the transformed flattened outline, in the same left/top convention box_only uses. The identity answers box_only itself, so the untransformed case keeps the reference-matching box exactly; under a transform the box is the coverage's own, because a transformed outline has no reference box to match.
+
+[[Return to contents]](#Contents)
+
+## rasterize_affine
+```v
+fn (f &Face) rasterize_affine(gid u16, em_px f64, m raster.Affine) raster.GlyphBitmap
+```
+
+rasterize_affine renders gid at em_px and then applies m: the outline is flattened at the pen origin in y-down pixel space, every point is mapped through m, and the result fills with the shared nonzero-winding rule. This is the arbitrary-matrix rasterizer rotated and sheared runs need; the identity answers rasterize_glyph unchanged. LCD masks stay axis-aligned (raster.to_lcd works on the bitmap afterwards) because an LCD filter is defined along the pixel grid, not along a rotated baseline.
+
+[[Return to contents]](#Contents)
+
+## affine_render_into
+```v
+fn (f &Face) affine_render_into(gid u16, em_px f64, m raster.Affine, out &u8, w int, h int)
+```
+
+affine_render_into fills the caller's w*h buffer with gid under m, the buffer-owning form of rasterize_affine: the box is affine_box's, and buffer pixel (dx, dy) covers the transformed origin plus (dx, dy).
+
+[[Return to contents]](#Contents)
+
 ## autohint_outline
 ```v
 fn (f &Face) autohint_outline(gid u16, em_px f64) HintedOutline
@@ -8775,4 +8805,4 @@ Both offsets are from the start of the subtable rather than from the record, whi
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 13 Dec 2026 01:57:26
+#### Powered by vdoc. Generated on: 18 Dec 2026 13:32:09
