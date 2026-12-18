@@ -98,9 +98,14 @@ pub fn instantiate_static(font_bytes []u8, coords []f64) ![]u8 {
 		}
 	}
 
+	// A short loca stores half offsets in a u16, so its largest byte offset
+	// is 0x1fffe. Instanced outlines can be much larger than the stored ones
+	// (composites flatten), so promote the whole table to 32-bit offsets and
+	// say so in head rather than truncating an entry.
+	out_long := long_loca || new_glyf.len > 0x1fffe
 	mut new_loca := []u8{}
 	for off in offsets {
-		if long_loca {
+		if out_long {
 			instancer_w32(mut new_loca, u32(off))
 		} else {
 			instancer_w16(mut new_loca, u16(off / 2))
@@ -122,6 +127,10 @@ pub fn instantiate_static(font_bytes []u8, coords []f64) ![]u8 {
 	if hhea.len < 36 {
 		return error('instancer: hhea table is too short for numberOfHMetrics')
 	}
+	mut new_head := head.clone()
+	if out_long && !long_loca {
+		build_w16(mut new_head, 50, 1) // indexToLocFormat: long
+	}
 	// All-long hmtx records need a matching hhea count; a scratch font's hhea
 	// already names every glyph, but a caller that supplied a split gets it
 	// normalized here rather than writing metrics the directory disagrees with.
@@ -140,6 +149,8 @@ pub fn instantiate_static(font_bytes []u8, coords []f64) ![]u8 {
 			new_hmtx
 		} else if tag == tag_hhea {
 			hhea
+		} else if tag == tag_head {
+			new_head
 		} else {
 			sfnt.table_data(tag)
 		}
