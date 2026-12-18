@@ -433,3 +433,98 @@ pub fn (f &Face) box_only(gid u16, em_px f64) raster.GlyphBitmap {
 	}
 	return f.glyf_box(gid, em_px, 0, 0)
 }
+
+// affine_polys flattens gid's outline into pixel-space polygons at the pen
+// origin, whichever backend the face would rasterize through: CFF2,
+// instanced, CFF1 or glyf. Empty when em_px is not positive or the outline
+// does not resolve.
+fn (f &Face) affine_polys(gid u16, em_px f64) [][]Cff2Point {
+	if em_px <= 0 || f.units_per_em_f <= 0 {
+		return [][]Cff2Point{}
+	}
+	scale := em_px / f.units_per_em_f
+	if f.is_cff2() {
+		c := f.cff2 or { return [][]Cff2Point{} }
+		blended := f.cff2_blended(c.var_store.axis_count)
+		return c.cff2_outline_polys(int(gid), scale, 0, 0, blended) or { [][]Cff2Point{} }
+	}
+	if f.var_wants_instanced() {
+		mut polys := [][]Cff2Point{}
+		for poly in f.var_instanced_polys(gid, em_px, 0, 0) {
+			mut out := []Cff2Point{cap: poly.len}
+			for p in poly {
+				out << Cff2Point{p.x, p.y}
+			}
+			polys << out
+		}
+		if polys.len > 0 {
+			return polys
+		}
+	}
+	if c := f.cff {
+		return cff1_outline_polys(c, int(gid), scale, 0, 0) or { [][]Cff2Point{} }
+	}
+	return f.glyf_outline_polys(gid, scale, 0, 0) or { [][]Cff2Point{} }
+}
+
+// affine_transform_polys applies m to every point of every polygon.
+fn affine_transform_polys(polys [][]Cff2Point, m raster.Affine) [][]Cff2Point {
+	mut out := [][]Cff2Point{cap: polys.len}
+	for poly in polys {
+		mut tp := []Cff2Point{cap: poly.len}
+		for p in poly {
+			x, y := m.point(p.x, p.y)
+			tp << Cff2Point{x, y}
+		}
+		out << tp
+	}
+	return out
+}
+
+// affine_box answers gid's ink box under an arbitrary matrix: the
+// floor/ceil of the transformed flattened outline, in the same left/top
+// convention box_only uses. The identity answers box_only itself, so the
+// untransformed case keeps the reference-matching box exactly; under a
+// transform the box is the coverage's own, because a transformed outline
+// has no reference box to match.
+pub fn (f &Face) affine_box(gid u16, em_px f64, m raster.Affine) raster.GlyphBitmap {
+	if m.is_identity() {
+		return f.box_only(gid, em_px)
+	}
+	polys := affine_transform_polys(f.affine_polys(gid, em_px), m)
+	return cff2_box_of(polys)
+}
+
+// rasterize_affine renders gid at em_px and then applies m: the outline is
+// flattened at the pen origin in y-down pixel space, every point is mapped
+// through m, and the result fills with the shared nonzero-winding rule. This
+// is the arbitrary-matrix rasterizer rotated and sheared runs need; the
+// identity answers rasterize_glyph unchanged. LCD masks stay axis-aligned
+// (raster.to_lcd works on the bitmap afterwards) because an LCD filter is
+// defined along the pixel grid, not along a rotated baseline.
+pub fn (f &Face) rasterize_affine(gid u16, em_px f64, m raster.Affine) raster.GlyphBitmap {
+	if m.is_identity() {
+		return f.rasterize_glyph(gid, em_px, 0, 0)
+	}
+	polys := affine_transform_polys(f.affine_polys(gid, em_px), m)
+	return cff2_fill_bitmap(cff2_box_of(polys), cff2_flatten_edges(polys))
+}
+
+// affine_render_into fills the caller's w*h buffer with gid under m, the
+// buffer-owning form of rasterize_affine: the box is affine_box's, and
+// buffer pixel (dx, dy) covers the transformed origin plus (dx, dy).
+pub fn (f &Face) affine_render_into(gid u16, em_px f64, m raster.Affine, out &u8, w int, h int) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	if m.is_identity() {
+		f.render_into(gid, em_px, 0, 0, out, w, h)
+		return
+	}
+	polys := affine_transform_polys(f.affine_polys(gid, em_px), m)
+	box := cff2_box_of(polys)
+	if box.is_empty() {
+		return
+	}
+	cff2_fill_into(cff2_flatten_edges(polys), -box.left, -box.top, out, w, h)
+}
