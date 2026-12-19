@@ -608,6 +608,15 @@ pub fn (f &Font) rasterize(gid u16, em_px f64, sub_x i32, sub_y i32) raster.Glyp
 	return f.face.rasterize_glyph(gid, em_px, sub_x, sub_y)
 }
 
+// rasterize_affine renders a glyph under an arbitrary 2x3 affine transform
+// (raster.Affine): rotate, shear, scale and translate ink without leaving the
+// engine. The identity answers rasterize unchanged. The result is a plain
+// coverage bitmap in y-down space; LCD masks, when wanted, are applied to it
+// afterwards and stay axis-aligned.
+pub fn (f &Font) rasterize_affine(gid u16, em_px f64, m raster.Affine) raster.GlyphBitmap {
+	return f.face.rasterize_affine(gid, em_px, m)
+}
+
 // num_cmap_subtables reports how many character maps the font offers. More than
 // one is normal; the highest-scoring Unicode subtable is used.
 pub fn (f &Font) num_cmap_subtables() int {
