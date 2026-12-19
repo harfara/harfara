@@ -84,7 +84,8 @@ fn test_ar_identity_is_the_existing_raster_exactly() {
 		assert ident.left == plain.left && ident.top == plain.top
 		assert ident.coverage == plain.coverage, 'gid ${gid}: identity moved pixels'
 		box := f.face.affine_box(gid, 32.0, raster.affine_identity())
-		assert [box.width, box.height, box.left, box.top] == [plain.width, plain.height, plain.left, plain.top]
+		assert [box.width, box.height, box.left, box.top] == [plain.width, plain.height, plain.left,
+			plain.top]
 	}
 }
 
