@@ -3,6 +3,10 @@
 
 ## Contents
 - [Constants](#Constants)
+- [affine_identity](#affine_identity)
+- [affine_rotate](#affine_rotate)
+- [affine_scale](#affine_scale)
+- [affine_translate](#affine_translate)
 - [apply_lut](#apply_lut)
 - [apply_synth](#apply_synth)
 - [blur_bitmap](#blur_bitmap)
@@ -36,6 +40,10 @@
 - [StrokeLineJoin.from](#StrokeLineJoin.from)
 - [StrokeLineCap](#StrokeLineCap)
 - [StrokeLineJoin](#StrokeLineJoin)
+- [Affine](#Affine)
+  - [point](#point)
+  - [compose](#compose)
+  - [is_identity](#is_identity)
 - [ColorBitmap](#ColorBitmap)
   - [is_empty](#is_empty)
   - [alpha_sum](#alpha_sum)
@@ -89,6 +97,42 @@ stroke_default_tolerance caps the flatten error at one design unit, the same ord
 ```v
 const default_oblique_slant = 0.2126
 ```
+
+[[Return to contents]](#Contents)
+
+## affine_identity
+```v
+fn affine_identity() Affine
+```
+
+affine_identity answers the transform that changes nothing.
+
+[[Return to contents]](#Contents)
+
+## affine_rotate
+```v
+fn affine_rotate(degrees f64) Affine
+```
+
+affine_rotate answers a rotation by degrees about the origin. The space is y-down, so a positive angle turns clockwise on screen: a point on +x moves toward +y.
+
+[[Return to contents]](#Contents)
+
+## affine_scale
+```v
+fn affine_scale(sx f64, sy f64) Affine
+```
+
+affine_scale answers a scale about the origin. Negative factors mirror.
+
+[[Return to contents]](#Contents)
+
+## affine_translate
+```v
+fn affine_translate(tx f64, ty f64) Affine
+```
+
+affine_translate answers a move by tx/tx pixels: right and down are positive, matching the y-down space.
 
 [[Return to contents]](#Contents)
 
@@ -396,6 +440,54 @@ enum StrokeLineJoin {
 ```
 
 StrokeLineJoin resolves the outer side of a corner: miter runs the offset edges to their intersection, bevel cuts the corner off, round draws the arc.
+
+[[Return to contents]](#Contents)
+
+## Affine
+```v
+struct Affine {
+pub:
+	a f64
+	b f64
+	c f64
+	d f64
+	e f64
+	f f64
+}
+```
+
+Affine is a 2x3 affine transform in bitmap space: x runs right, y runs down, the pen sits at the origin. It maps a point as
+
+x' = a*x + c*y + e y' = b*x + d*y + f
+
+which is the layout of OpenType's Affine2x3, so a matrix read from a font or written by a UI toolkit drops in without a transpose.
+
+[[Return to contents]](#Contents)
+
+## point
+```v
+fn (m Affine) point(x f64, y f64) (f64, f64)
+```
+
+point answers where the transform sends (x, y).
+
+[[Return to contents]](#Contents)
+
+## compose
+```v
+fn (m Affine) compose(n Affine) Affine
+```
+
+compose answers the transform that applies m first, then n. Read it as "m, and then n", so chained calls read in application order: affine_translate(..).compose(affine_rotate(..)) rotates about the moved origin rather than the other way round.
+
+[[Return to contents]](#Contents)
+
+## is_identity
+```v
+fn (m Affine) is_identity() bool
+```
+
+is_identity reports whether the transform changes nothing, so a caller can take the existing axis-aligned path rather than the general one.
 
 [[Return to contents]](#Contents)
 
@@ -757,4 +849,4 @@ effective_slant resolves the oblique shear.
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 12 Dec 2026 21:46:42
+#### Powered by vdoc. Generated on: 18 Dec 2026 13:32:14

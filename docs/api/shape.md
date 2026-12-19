@@ -150,6 +150,7 @@
   - [underline_thickness](#underline_thickness)
   - [underline_position](#underline_position)
   - [rasterize](#rasterize)
+  - [rasterize_affine](#rasterize_affine)
   - [num_cmap_subtables](#num_cmap_subtables)
   - [set_var_coords](#set_var_coords)
   - [var_coords](#var_coords)
@@ -2007,6 +2008,15 @@ The bitmap's left is how far the ink reaches left of the pen and its top how far
 
 [[Return to contents]](#Contents)
 
+## rasterize_affine
+```v
+fn (f &Font) rasterize_affine(gid u16, em_px f64, m raster.Affine) raster.GlyphBitmap
+```
+
+rasterize_affine renders a glyph under an arbitrary 2x3 affine transform (raster.Affine): rotate, shear, scale and translate ink without leaving the engine. The identity answers rasterize unchanged. The result is a plain coverage bitmap in y-down space; LCD masks, when wanted, are applied to it afterwards and stay axis-aligned.
+
+[[Return to contents]](#Contents)
+
 ## num_cmap_subtables
 ```v
 fn (f &Font) num_cmap_subtables() int
@@ -3252,4 +3262,4 @@ split_run is the identity: Tibetan has no split vowels to decompose.
 
 [[Return to contents]](#Contents)
 
-#### Powered by vdoc. Generated on: 12 Dec 2026 21:46:41
+#### Powered by vdoc. Generated on: 18 Dec 2026 13:32:11
