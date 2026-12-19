@@ -30,9 +30,23 @@
 #   2. the same release has no os.exec_opt, which tools/run_tests.v calls, and answers "Did you mean
 #      os.execute_opt?".
 #
-# A compiler built from master does both, and it is what this repository is developed against. So the
-# workflow clones V and builds it, using each platform's own bootstrap: make on Linux and macOS, makev.bat
+# A compiler built from master did both, and it was what this repository was developed against.
+# Master moves ahead of that: measured on 2026-12-18, `hash.huffman` no longer exists in V's vlib and
+# the brotli module cannot even be imported, so the suite cannot build against master at all. So the
+# workflow fetches one pinned commit (V_PIN below, the toolchain this tree is developed and tested
+# with) and builds it, using each platform's own bootstrap: make on Linux and macOS, makev.bat
 # on Windows, which is what V's own continuous integration does on its Windows runners.
+#
+# The bootstrap needs VC_PIN too. V's bootstrap is a C snapshot of the compiler kept in vlang/vc,
+# and the makefiles pull the newest snapshot by default. Measured on 2026-12-18: the newest snapshot
+# is generated from a newer V than V_PIN and rejects V_PIN's own source ("a function that is not
+# `@[unsafe]` cannot return a null &T"), so the build fails before harfara is compiled. VC_PIN is the
+# snapshot vlang/vc generated from V_PIN itself (its commit message names V_PIN), fetched into a
+# local mirror and checked out in place with the mirror as its origin, so the makefile's pull is a
+# no-op at that snapshot instead of moving to the newest one. tcc and the legacy libs still
+# download normally: the `local` make flag skips those too, which broke the suite.
+# Bump V_PIN and VC_PIN together, deliberately, and re-run the suite against the new compiler before
+# merging.
 #
 # What a red run means is not always a defect: a test that needs a font only Windows ships skips itself and
 # prints why, and tools/run_tests.v counts those skips and names every file in which every test skipped. A
@@ -51,6 +65,13 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The V commit this tree is developed and tested with (V 0.5.3, 114c818). GitHub serves a
+  # shallow fetch of an exact commit, so each job below fetches only this one.
+  V_PIN: 114c818b725ecd5bd66d8ed104749857e51d7bb9
+  # The vlang/vc bootstrap snapshot generated from V_PIN (see the comment above).
+  VC_PIN: 81510d4cf2b63e10ae1862b0e6f23a29b126eb9f
 
 jobs:
   suite:
@@ -86,7 +107,20 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin "$src/vc-src"
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q -B master FETCH_HEAD
+          git -C "$src/vc" config branch.master.remote origin
+          git -C "$src/vc" config branch.master.merge refs/heads/master
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
@@ -94,7 +128,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          git clone --depth 1 https://github.com/vlang/v %RUNNER_TEMP%\vsrc
+          git init -q %RUNNER_TEMP%\vsrc
+          git -C %RUNNER_TEMP%\vsrc remote add origin https://github.com/vlang/v
+          git -C %RUNNER_TEMP%\vsrc fetch --depth 1 origin %V_PIN%
+          git -C %RUNNER_TEMP%\vsrc checkout -q FETCH_HEAD
+          git init -q %RUNNER_TEMP%\vsrc\vc-src
+          git -C %RUNNER_TEMP%\vsrc\vc-src remote add origin https://github.com/vlang/vc
+          git -C %RUNNER_TEMP%\vsrc\vc-src fetch --depth 1 origin %VC_PIN%
+          git -C %RUNNER_TEMP%\vsrc\vc-src checkout -q -B master FETCH_HEAD
+          git init -q %RUNNER_TEMP%\vsrc\vc
+          git -C %RUNNER_TEMP%\vsrc\vc remote add origin %RUNNER_TEMP%\vsrc\vc-src
+          git -C %RUNNER_TEMP%\vsrc\vc fetch --depth 1 origin %VC_PIN%
+          git -C %RUNNER_TEMP%\vsrc\vc checkout -q -B master FETCH_HEAD
+          git -C %RUNNER_TEMP%\vsrc\vc config branch.master.remote origin
+          git -C %RUNNER_TEMP%\vsrc\vc config branch.master.merge refs/heads/master
           pushd %RUNNER_TEMP%\vsrc
           call makev.bat
           echo %RUNNER_TEMP%\vsrc>>"%GITHUB_PATH%"
@@ -140,7 +187,20 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin "$src/vc-src"
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q -B master FETCH_HEAD
+          git -C "$src/vc" config branch.master.remote origin
+          git -C "$src/vc" config branch.master.merge refs/heads/master
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
@@ -231,7 +291,20 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin "$src/vc-src"
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q -B master FETCH_HEAD
+          git -C "$src/vc" config branch.master.remote origin
+          git -C "$src/vc" config branch.master.merge refs/heads/master
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
@@ -306,7 +379,20 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/vsrc"
-          git clone --depth 1 https://github.com/vlang/v "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/vlang/v
+          git -C "$src" fetch --depth 1 origin "$V_PIN"
+          git -C "$src" checkout -q FETCH_HEAD
+          git init -q "$src/vc-src"
+          git -C "$src/vc-src" remote add origin https://github.com/vlang/vc
+          git -C "$src/vc-src" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc-src" checkout -q -B master FETCH_HEAD
+          git init -q "$src/vc"
+          git -C "$src/vc" remote add origin "$src/vc-src"
+          git -C "$src/vc" fetch --depth 1 origin "$VC_PIN"
+          git -C "$src/vc" checkout -q -B master FETCH_HEAD
+          git -C "$src/vc" config branch.master.remote origin
+          git -C "$src/vc" config branch.master.merge refs/heads/master
           make -C "$src" -j2
           echo "$src" >> "$GITHUB_PATH"
 
